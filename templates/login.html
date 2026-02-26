@@ -1,0 +1,119 @@
+{% extends 'base.html' %}
+{% block content %}
+
+<style>
+    body {
+        background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .login-wrapper {
+        width: 100%;
+        max-width: 420px;
+    }
+
+    .card-modern {
+        background: rgba(255, 255, 255, 0.08);
+        backdrop-filter: blur(20px);
+        border-radius: 20px;
+        padding: 40px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        box-shadow: 0 25px 45px rgba(0,0,0,0.3);
+        color: #fff;
+    }
+
+    .logo-top {
+        text-align: center;
+        margin-bottom: 25px;
+    }
+
+    .logo-top img {
+        max-width: 160px;
+        margin-bottom: 10px;
+    }
+
+    .form-control {
+        background: rgba(255,255,255,0.1);
+        border: none;
+        border-radius: 10px;
+        color: #fff;
+        padding: 12px;
+    }
+
+    .form-control:focus {
+        background: rgba(255,255,255,0.2);
+        box-shadow: 0 0 0 2px #ff3c3c;
+        color: #fff;
+    }
+
+    .form-label {
+        font-weight: 500;
+        font-size: 14px;
+        margin-bottom: 5px;
+    }
+
+    .btn-modern {
+        background: linear-gradient(45deg, #ff3c3c, #b30000);
+        border: none;
+        padding: 12px;
+        border-radius: 12px;
+        font-weight: bold;
+        letter-spacing: 1px;
+        transition: 0.3s ease;
+    }
+
+    .btn-modern:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 20px rgba(255,0,0,0.4);
+    }
+
+    .subtitle {
+        font-size: 14px;
+        opacity: 0.8;
+        margin-bottom: 25px;
+    }
+
+    .footer-text {
+        font-size: 12px;
+        opacity: 0.6;
+        margin-top: 20px;
+        text-align: center;
+    }
+</style>
+
+<div class="login-wrapper">
+    <div class="card-modern">
+
+        <div class="logo-top">
+            <img src="{{ url_for('static', filename='img/LOGO_SANTACASA.png') }}">
+            <img src="{{ url_for('static', filename='img/porto feliz.png') }}">
+        </div>
+
+        <h3 class="text-center mb-2">Acesso Seguro</h3>
+        <p class="subtitle text-center">Sistema Interno • Santa Casa Porto Feliz</p>
+
+        <form method="post">
+            <div class="mb-3">
+                <label class="form-label">Usuário</label>
+                <input class="form-control" name="username" required>
+            </div>
+
+            <div class="mb-4">
+                <label class="form-label">Senha</label>
+                <input type="password" class="form-control" name="password" required>
+            </div>
+
+            <button class="btn btn-modern w-100">Entrar</button>
+        </form>
+
+        <div class="footer-text">
+            © {{ current_year }} Santa Casa de Porto Feliz | SP
+        </div>
+
+    </div>
+</div>
+
+{% endblock %}

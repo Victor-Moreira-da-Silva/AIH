@@ -1,0 +1,911 @@
+{% extends 'base.html' %}
+{% block content %}
+<style>
+  /* ===== COR GLOBAL DO TEXTO ===== */
+  .card-modern,
+  .card-modern p,
+  .card-modern span,
+  .card-modern div,
+  .card-modern strong,
+  .card-modern small,
+  .card-modern h4,
+  .card-modern h5,
+  .card-modern h6,
+  .card-modern label,
+  .card-modern li {
+    color: #ffffff !important;
+  }
+
+  /* Remove text-muted cinza */
+  .text-muted {
+    color: rgba(255,255,255,0.7) !important;
+  }
+
+  /* ===== PADRÃO EXECUTIVO ===== */
+  .card-modern {
+    background: rgba(255,255,255,0.05);
+    backdrop-filter: blur(15px);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 20px;
+  }
+
+  /* ===== BLOCOS INTERNOS ===== */
+  .sheet-block {
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 14px;
+    padding: 12px;
+    background: rgba(255,255,255,0.06);
+    transition: .2s ease;
+    color: #fff !important;
+  }
+
+  .sheet-title {
+    font-size: .72rem;
+    color: rgba(255,255,255,0.6) !important;
+    text-transform: uppercase;
+    margin-bottom: .35rem;
+    letter-spacing: .5px;
+  }
+
+  /* ===== BADGES ===== */
+  .badge {
+    border-radius: 20px;
+    padding: 6px 12px;
+    font-weight: 500;
+  }
+
+  .text-bg-secondary {
+    background: rgba(148,163,184,0.2) !important;
+    color: #ffffff !important;
+  }
+
+  /* ===== FORMULÁRIOS ===== */
+  .form-control,
+  .form-select,
+  textarea {
+    background: rgba(255,255,255,0.08) !important;
+    border: none !important;
+    color: #ffffff !important;
+  }
+
+  .form-control::placeholder,
+  textarea::placeholder {
+    color: rgba(255,255,255,0.6) !important;
+    opacity: 1;
+  }
+
+  .form-control:focus,
+  .form-select:focus,
+  textarea:focus {
+    background: rgba(255,255,255,0.15) !important;
+    box-shadow: 0 0 0 2px #ff3c3c !important;
+    color: #ffffff !important;
+  }
+
+  /* ===== CHECKBOX ===== */
+  .form-check-label {
+    color: #ffffff !important;
+  }
+
+  /* ===== BLOCOS COM BORDA ===== */
+  .border.rounded {
+    border-radius: 14px !important;
+    border-color: rgba(255,255,255,0.08) !important;
+    background: rgba(255,255,255,0.04);
+  }
+
+  /* ===== LINKS ===== */
+  a {
+    color: #ffffff !important;
+    text-decoration: none;
+  }
+
+  a:hover {
+    text-decoration: underline;
+  }
+
+  /* ===== PRINT CLEAN ===== */
+  @media print {
+    body { background:#fff !important; color:#000 !important; }
+    nav, .btn, .no-print { display:none !important; }
+    .card-modern { background:#fff !important; border:1px solid #ddd !important; }
+  }
+
+  /* ===== SELECT DARK MODE COMPLETO ===== */
+.form-select {
+  background-color: rgba(255,255,255,0.08) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255,255,255,0.15) !important;
+}
+
+/* Opções do dropdown */
+.form-select option {
+  background-color: #1e293b !important;  /* azul escuro elegante */
+  color: #ffffff !important;
+}
+
+/* Quando focado */
+.form-select:focus {
+  background-color: rgba(255,255,255,0.15) !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 0 2px #ff3c3c !important;
+}
+
+/* Remove setinha padrão branca feia */
+.form-select {
+  background-image:
+    linear-gradient(45deg, transparent 50%, white 50%),
+    linear-gradient(135deg, white 50%, transparent 50%);
+  background-position:
+    calc(100% - 15px) calc(1em + 2px),
+    calc(100% - 10px) calc(1em + 2px);
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+</style>
+
+<div class="card card-modern p-4 mb-3">
+  <div class="d-flex justify-content-between align-items-center">
+    <div>
+      <h4>{{ patient.nome_paciente }}</h4>
+      <p class="text-muted mb-0">Prontuário: {{ patient.prontuario or '-' }} | CNS: {{ patient.cns or '-' }}</p>
+      {% if queue_record %}
+      <p class="mb-0 small mt-1">
+        <strong>Registro da fila no prontuário:</strong>
+        Status {{ queue_record.status or '-' }} |
+        Data cirurgia {{ queue_record.surgery_date or '-' }} |
+        Ação em {{ queue_record.action_at or queue_record.updated_at or '-' }} |
+        Usuário {{ queue_record.updated_by_name or '-' }}
+      </p>
+      {% endif %}
+      {% if logged_user.role in ['agendamento', 'secretaria', 'adm'] and diretoria_decisions %}
+      <p class="mb-0 small mt-1">
+        <strong>Diretoria no prontuário:</strong>
+        Status {{ diretoria_decisions[0].status or '-' }} |
+        Ação em {{ diretoria_decisions[0].created_at or '-' }} |
+        Usuário {{ diretoria_decisions[0].decided_by_name or '-' }}
+        {% if diretoria_decisions[0].comment %}| Comentário: {{ diretoria_decisions[0].comment }}{% endif %}
+      </p>
+      {% endif %}
+    </div>
+    <button class="btn btn-outline-secondary" onclick="window.print()">Imprimir ficha</button>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-md-6">
+    <div class="card card-modern p-3 h-100">
+      <h5>AIH(s)</h5>
+      {% for a in aihs %}
+      <div class="border rounded p-2 mb-2">
+        <strong>#{{ a.id }}</strong> - {{ a.diagnostico or 'sem diagnóstico' }}<br>
+        <small>Solicitação: {{ a.data_solicitacao }} | Secretaria: <span class="badge text-bg-secondary">{{ a.secretaria_status }}</span></small>
+        <div><small>Especialidade: <strong>{{ a.especialidade or '-' }}</strong> | Prioridade: <strong>{{ a.prioridade or '-' }}</strong></small></div>
+        <div class="mt-2">
+          <a class="btn btn-sm btn-outline-primary" href="{{ url_for('print_aih', aih_id=a.id) }}" target="_blank">Imprimir AIH (PDF)</a>
+        </div>
+        {% if a.secretaria_comment %}<div><small>Comentário: {{ a.secretaria_comment }}</small></div>{% endif %}
+        {% if logged_user.role in ['secretaria', 'adm'] %}
+        <form method="post" action="{{ url_for('secretaria_approve', aih_id=a.id) }}" class="mt-2" enctype="multipart/form-data">
+          <div class="input-group input-group-sm">
+            <select name="secretaria_status" class="form-select">
+              <option value="autorizada">Autorizar</option>
+              <option value="recusada">Recusar</option>
+            </select>
+            <input class="form-control" name="numero_aih" placeholder="N° da AIH">
+            <input class="form-control" type="date" value="{{ today }}" readonly>
+            <input type="hidden" name="data_emissao" value="{{ today }}">
+            <input class="form-control" type="file" name="secretaria_file" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx">
+            <input class="form-control" name="secretaria_comment" placeholder="Comentário">
+            <button class="btn btn-primary">Registrar</button>
+          </div>
+        </form>
+        {% endif %}
+      </div>
+      {% else %}<p class="text-muted">Nenhuma AIH.</p>{% endfor %}
+
+      {% if secretaria_authorizations %}
+      <hr>
+      <h6>Histórico de autorizações da secretaria</h6>
+      {% for sa in secretaria_authorizations %}
+      <div class="border rounded p-2 mb-2 small">
+        <strong>AIH #{{ sa.aih_id }}</strong> - {{ sa.status }} | Nº AIH: {{ sa.numero_aih or '-' }} | Emissão: {{ sa.data_emissao }}<br>
+        Auditoria: {{ sa.created_at }} por {{ sa.approved_by_name or '-' }}
+        {% if sa.comment %}<div>Comentário: {{ sa.comment }}</div>{% endif %}
+        {% if sa.attachment_stored_name %}<div>Anexo: <a href="{{ url_for('attachment', filename=sa.attachment_stored_name) }}" target="_blank">{{ sa.attachment_original_name }}</a></div>{% endif %}
+      </div>
+      {% endfor %}
+      {% endif %}
+
+      {% if logged_user.role in ['agendamento', 'secretaria', 'adm'] and diretoria_decisions %}
+      <hr>
+      <h6>Histórico da diretoria</h6>
+      {% for d in diretoria_decisions %}
+      <div class="border rounded p-2 mb-2 small">
+        <strong>{{ d.status|upper }}</strong> | Auditoria: {{ d.created_at }} por {{ d.decided_by_name or '-' }}
+        {% if d.comment %}<div>Comentário: {{ d.comment }}</div>{% endif %}
+      </div>
+      {% endfor %}
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card card-modern p-3 h-100">
+      <h5>Status de Agendamento</h5>
+      {% if logged_user.role in ['agendamento', 'adm'] %}
+      <form method="post" action="{{ url_for('update_schedule', patient_id=patient.id) }}" class="mb-3">
+        <div class="row g-2">
+          <div class="col-md-5"><select name="status" class="form-select form-select-sm">{% for s in status_options %}<option>{{ s }}</option>{% endfor %}</select></div>
+          <div class="col-md-5"><input name="comentario" class="form-control form-control-sm" placeholder="Comentário atendimento"></div>
+          <div class="col-md-2"><button class="btn btn-sm btn-primary w-100">Salvar</button></div>
+        </div>
+      </form>
+      {% endif %}
+      {% for s in schedules %}
+      <div class="border rounded p-2 mb-2"><strong>{{ s.status }}</strong><br><small>{{ s.created_at }} - {{ s.comentario or 'sem comentário' }}</small></div>
+      {% else %}<p class="text-muted">Sem atualização.</p>{% endfor %}
+    </div>
+  </div>
+
+  {% if logged_user.role in ['agendamento', 'secretaria', 'adm'] %}
+  <div class="col-12">
+    <div class="card card-modern p-3">
+      <h5>Bloco Financeiro do Agendamento</h5>
+      <p class="text-muted small mb-2">Visualização: Agendamento, Secretaria e ADM. Preenchimento: apenas Agendamento.</p>
+      {% if scheduling_financial %}
+      <div class="d-flex justify-content-end mb-2">
+        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="printFinancialBlock('financial-print-block')">Imprimir bloco financeiro</button>
+      </div>
+      <div class="row g-2 mb-3" id="financial-print-block">
+        <div class="col-md-3"><div class="sheet-block"><div class="sheet-title">Honorários Médicos</div>{{ scheduling_financial.honorarios_medicos }}</div></div>
+        <div class="col-md-3"><div class="sheet-block"><div class="sheet-title">1 diária enfermaria</div>{{ scheduling_financial.diaria_enfermaria }}</div></div>
+        <div class="col-md-3"><div class="sheet-block"><div class="sheet-title">1 diária UTI</div>{{ scheduling_financial.diaria_uti }}</div></div>
+        <div class="col-md-3"><div class="sheet-block"><div class="sheet-title">Insumo farmácia</div>{{ scheduling_financial.insumo_farmacia }}</div></div>
+        <div class="col-md-4"><div class="sheet-block"><div class="sheet-title">OPME Empresa 1</div>{{ scheduling_financial.valor_opme_empresa_1 }}</div></div>
+        <div class="col-md-4"><div class="sheet-block"><div class="sheet-title">OPME Empresa 2</div>{{ scheduling_financial.valor_opme_empresa_2 }}</div></div>
+        <div class="col-md-4"><div class="sheet-block"><div class="sheet-title">OPME Empresa 3</div>{{ scheduling_financial.valor_opme_empresa_3 }}</div></div>
+        <div class="col-md-3"><div class="sheet-block"><div class="sheet-title">Monitorização</div>{{ scheduling_financial.monitorizacao }}</div></div>
+        <div class="col-md-9"><div class="sheet-block"><div class="sheet-title">Total da conta</div><strong>{{ financial_total or 'R$ 0,00' }}</strong></div></div>
+        <div class="col-md-12"><div class="sheet-block"><div class="sheet-title">Anexos da cotação</div>
+          <ul class="mb-0">
+            {% for att in financial_attachments %}
+            <li><a href="{{ url_for('attachment', filename=att.stored_name) }}" target="_blank">{{ att.original_name }}</a></li>
+            {% endfor %}
+          </ul>
+        </div></div>
+      </div>
+      {% endif %}
+
+      {% if logged_user.role == 'agendamento' %}
+      <form method="post" action="{{ url_for('update_schedule_financial', patient_id=patient.id) }}" enctype="multipart/form-data">
+        <div class="row g-2">
+          <div class="col-md-3"><input class="form-control form-control-sm" name="honorarios_medicos" placeholder="R$ Honorários médicos" required></div>
+          <div class="col-md-3"><input class="form-control form-control-sm" name="diaria_enfermaria" placeholder="R$ 1 diária enfermaria" required></div>
+          <div class="col-md-3"><input class="form-control form-control-sm" name="diaria_uti" placeholder="R$ 1 diária UTI" required></div>
+          <div class="col-md-3"><input class="form-control form-control-sm" name="insumo_farmacia" placeholder="R$ Insumo farmácia" required></div>
+          <div class="col-md-4"><input class="form-control form-control-sm" name="valor_opme_empresa_1" placeholder="R$ Valor OPME (empresa 1)" required></div>
+          <div class="col-md-4"><input class="form-control form-control-sm" name="valor_opme_empresa_2" placeholder="R$ Valor OPME (empresa 2)" required></div>
+          <div class="col-md-4"><input class="form-control form-control-sm" name="valor_opme_empresa_3" placeholder="R$ Valor OPME (empresa 3)" required></div>
+          <div class="col-md-4"><input class="form-control form-control-sm" name="monitorizacao" placeholder="R$ Monitorização" required></div>
+          <div class="col-md-8"><input type="file" class="form-control form-control-sm" name="financial_files" accept=".pdf,.png,.jpg,.jpeg,.xls,.xlsx,.doc,.docx" multiple required></div>
+          <div class="col-md-12"><button class="btn btn-sm btn-primary">Salvar bloco financeiro</button></div>
+        </div>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="col-12">
+    <div class="card card-modern p-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h5 class="mb-0">Ficha Anestésica (APA)</h5>
+        <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#apaFormCollapse" aria-expanded="true" aria-controls="apaFormCollapse">Minimizar / Expandir APA</button>
+      </div>
+      {% if logged_user.role in ['anestesista', 'adm'] %}
+      <div class="collapse show" id="apaFormCollapse">
+      <form method="post" action="{{ url_for('create_anesthetic_form', patient_id=patient.id) }}" id="apa-form">
+        <div class="row g-2">
+          <div class="col-md-3"><input class="form-control form-control-sm" name="profissional_nome" placeholder="Nome profissional"></div>
+          <div class="col-md-2"><input class="form-control form-control-sm" name="crm" placeholder="CRM"></div>
+          <div class="col-md-1"><input class="form-control form-control-sm" name="idade" placeholder="Idade"></div>
+          <div class="col-md-2"><select class="form-select form-select-sm" name="sexo"><option value="">Sexo</option><option>M</option><option>F</option></select></div>
+          <div class="col-md-1"><input class="form-control form-control-sm" name="peso" placeholder="Peso"></div>
+          <div class="col-md-1"><input class="form-control form-control-sm" name="altura" placeholder="Altura"></div>
+          <div class="col-md-1"><input class="form-control form-control-sm" name="imc" placeholder="IMC"></div>
+          <div class="col-md-1"><input class="form-control form-control-sm" name="pa" placeholder="PA"></div>
+          <div class="col-md-1"><input class="form-control form-control-sm" name="fc" placeholder="FC"></div>
+          <div class="col-md-1"><input class="form-control form-control-sm" name="spo2" placeholder="SpO2"></div>
+          <div class="col-md-1"><input class="form-control form-control-sm" name="temp" placeholder="Temp"></div>
+          <div class="col-md-1"><input class="form-control form-control-sm" name="fr" placeholder="FR"></div>
+          <div class="col-md-1"><input class="form-control form-control-sm" name="dor" placeholder="Dor"></div>
+        </div>
+
+        <div class="row g-2 mt-1">
+          <div class="col-md-6"><input class="form-control form-control-sm" name="cirurgia_procedimento" placeholder="Cirurgia/Procedimento"></div>
+          <div class="col-md-6"><input class="form-control form-control-sm" name="diagnostico_principal" placeholder="Diagnóstico principal"></div>
+        </div>
+
+        <div class="row g-2 mt-1">
+          <div class="col-md-2">
+            <label class="form-label small mb-1 text-white">Medicação em uso</label>
+            <select class="form-select form-select-sm" name="medicacao_em_uso"><option>SIM</option><option>NÃO</option></select>
+          </div>
+          <div class="col-md-10">
+            <label class="form-label small mb-1">Medicamentos (como na ficha)</label>
+            <div class="d-flex flex-wrap gap-2 border rounded p-2">
+              {% for med in medication_options %}
+              <div class="form-check form-check-inline me-1">
+                <input class="form-check-input" type="checkbox" name="medicacoes" value="{{ med }}" id="med{{ loop.index }}">
+                <label class="form-check-label small" for="med{{ loop.index }}">{{ med.replace('_',' ')|upper }}</label>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+          <div class="col-md-12"><input class="form-control form-control-sm text-white" name="medicacoes_outros" placeholder="Outras medicações"></div>
+        </div>
+
+        <div class="row g-2 mt-1">
+          <div class="col-md-2"><select class="form-select form-select-sm" name="historico_nausea"><option value="">Hist. náusea/vômito?</option><option>SIM</option><option>NÃO</option></select></div>
+          <div class="col-md-4"><input class="form-control form-control-sm" name="alergias" placeholder="Alergias (latex, hipertermia, etc)"></div>
+          <div class="col-md-2"><select class="form-select form-select-sm" name="historico_familiar"><option value="">Histórico familiar anestesia?</option><option>SIM</option><option>NÃO</option></select></div>
+          <div class="col-md-4"><input class="form-control form-control-sm" name="historico_familiar_tipo" placeholder="Tipo/descrição"></div>
+        </div>
+
+        <div class="row g-2 mt-1">
+          <div class="col-md-2"><input class="form-control form-control-sm" name="jejum_liquido_horas" placeholder="Jejum líquido (h)"></div>
+          <div class="col-md-2"><input class="form-control form-control-sm" name="jejum_leite_materno_horas" placeholder="Leite materno (h)"></div>
+          <div class="col-md-2"><input class="form-control form-control-sm" name="jejum_leite_formula_horas" placeholder="Leite/fórmula (h)"></div>
+          <div class="col-md-2"><input class="form-control form-control-sm" name="jejum_refeicao_leve_horas" placeholder="Refeição leve (h)"></div>
+          <div class="col-md-2"><input class="form-control form-control-sm" name="jejum_refeicao_solida_horas" placeholder="Refeição sólida (h)"></div>
+          <div class="col-md-2"><input class="form-control form-control-sm" name="transplante_renal" placeholder="Transplante renal?"></div>
+          <div class="col-md-12"><input class="form-control form-control-sm" name="cirurgias_previas" placeholder="Cirurgias/anestesias prévias"></div>
+        </div>
+
+        <div class="mt-3 p-3 border rounded">
+          <h6 class="mb-3 text-white">Avaliação Clínica - Revisão de Sistemas</h6>
+<div class="row g-3">
+  {% for grupo, opcoes in revisao_sistemas_opcoes.items() %}
+  <div class="col-md-6">
+    <div class="border rounded p-3 h-100" style="background: rgba(255,255,255,0.04);">
+      <label class="form-label fw-semibold small text-uppercase text-white">
+        {{ grupo.replace('_',' ') }}
+      </label>
+
+      <div class="d-flex flex-wrap gap-2">
+        {% for opcao in opcoes %}
+        <div class="form-check form-check-inline me-1">
+          <input class="form-check-input"
+                 type="checkbox"
+                 name="rev_{{ grupo }}"
+                 value="{{ opcao }}"
+                 id="{{ grupo }}_{{ loop.index }}">
+          <label class="form-check-label small text-white"
+                 for="{{ grupo }}_{{ loop.index }}">
+            {{ opcao.replace('_',' ')|upper }}
+          </label>
+        </div>
+        {% endfor %}
+      </div>
+
+      <input class="form-control form-control-sm mt-2"
+             name="rev_{{ grupo }}_detalhe"
+             placeholder="Detalhes / observações">
+    </div>
+  </div>
+  {% endfor %}
+
+  <div class="col-md-12">
+    <textarea class="form-control form-control-sm"
+              rows="2"
+              name="avaliacao_clinica_observacoes"
+              placeholder="Observações gerais"></textarea>
+  </div>
+</div>
+
+        <div class="mt-3 p-3 border rounded">
+          <h6 class="mb-3 text-white">Avaliação de Via Aérea</h6>
+<div class="row g-2">
+  {% for campo, opcoes in via_aerea_opcoes.items() %}
+  <div class="col-md-4">
+    <div class="border rounded p-3 h-100"
+         style="background: rgba(255,255,255,0.04);">
+
+      <label class="form-label fw-semibold small text-white">
+        {{ campo.replace('_',' ') }}
+      </label>
+
+      <select class="form-select form-select-sm"
+              name="{{ campo }}">
+        <option value="">Selecione</option>
+        {% for op in opcoes %}
+        <option value="{{ op }}">
+          {{ op.replace('_',' ')|upper }}
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+  </div>
+  {% endfor %}
+
+  <div class="col-md-12">
+    <textarea class="form-control form-control-sm"
+              rows="2"
+              name="avaliacao_via_aerea_observacoes"
+              placeholder="Observações da via aérea"></textarea>
+  </div>
+</div>
+
+        <div class="row g-2 mt-1">
+          <div class="col-md-6"><textarea class="form-control form-control-sm" rows="2" name="exames_laboratoriais" placeholder="Exames laboratoriais/complementares"></textarea></div>
+          <div class="col-md-6"><textarea class="form-control form-control-sm" rows="2" name="avaliacao_especialidade" placeholder="Avaliação de especialidade / comentários"></textarea></div>
+          <div class="col-md-6"><textarea class="form-control form-control-sm" rows="2" name="exame_fisico" placeholder="Exame físico"></textarea></div>
+          <div class="col-md-2"><input class="form-control form-control-sm" name="avaliacao_asa" placeholder="Avaliação ASA (I-VI)"></div>
+          <div class="col-md-2"><select class="form-select form-select-sm" name="liberado_cirurgia"><option value="">Liberado p/ cirurgia?</option><option>SIM</option><option>NÃO</option></select></div>
+          <div class="col-md-2"><input class="form-control form-control-sm" name="assinatura_data_hora" placeholder="Data/Hora assinatura"></div>
+          <div class="col-md-12"><textarea class="form-control form-control-sm" rows="2" name="conduta" placeholder="Conduta"></textarea></div>
+        </div>
+
+        <div class="mt-2">
+          <label class="form-label small mb-1">Planejamento anestésico</label>
+          <div class="d-flex flex-wrap gap-2 border rounded p-2">
+            {% for p in planejamento_options %}
+            <div class="form-check form-check-inline me-1">
+              <input class="form-check-input" type="checkbox" name="planejamento_anestesico" value="{{ p }}" id="plan{{ loop.index }}">
+              <label class="form-check-label small" for="plan{{ loop.index }}">{{ p.replace('_',' ')|upper }}</label>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="mt-2"><textarea class="form-control form-control-sm" rows="2" name="recomendacoes" placeholder="Recomendações (reserva de UTI, hemoderivados etc)"></textarea></div>
+        <button class="btn btn-sm btn-primary mt-2">Salvar Ficha Anestésica (APA)</button>
+      </form>
+      </div>
+      {% endif %}
+
+      <hr>
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h6 class="mb-0">Histórico de fichas</h6>
+        <small class="text-muted">Visualização organizada + impressão individual</small>
+      </div>
+      {% for form in anesthetic_forms %}
+      <div class="border rounded p-3 mb-3 anesthetic-printable" id="anesthetic-sheet-{{ form.id }}">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <div>
+            <strong>Ficha #{{ form.id }}</strong>
+            <div class="small text-muted">{{ form.data_avaliacao }} • {{ form.profissional_nome or 'Sem profissional' }} (CRM: {{ form.crm or '-' }})</div>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-primary" onclick="printAnestheticSheet('anesthetic-sheet-{{ form.id }}')">Imprimir ficha anestésica</button>
+        </div>
+
+        <div class="row g-2 small">
+          <div class="col-md-6"><div class="sheet-block"><div class="sheet-title">Cirurgia / Procedimento</div>{{ form.cirurgia_procedimento or '-' }}</div></div>
+          <div class="col-md-6"><div class="sheet-block"><div class="sheet-title">Diagnóstico Principal</div>{{ form.diagnostico_principal or '-' }}</div></div>
+          <div class="col-md-3"><div class="sheet-block"><div class="sheet-title">ASA</div>{{ form.avaliacao_asa or '-' }}</div></div>
+          <div class="col-md-3"><div class="sheet-block"><div class="sheet-title">Liberado para cirurgia</div>{{ form.liberado_cirurgia or '-' }}</div></div>
+          <div class="col-md-6"><div class="sheet-block"><div class="sheet-title">Planejamento Anestésico</div>{{ ', '.join(form.planejamento_anestesico) if form.planejamento_anestesico else '-' }}</div></div>
+          <div class="col-md-12"><div class="sheet-block"><div class="sheet-title">Revisão de Sistemas</div>
+            <div class="kvs">
+              {% for key, value in form.avaliacao_clinica.items() %}
+                {% if value and key != 'observacoes' and not key.endswith('_detalhe') %}
+                  <div class="k">{{ key.replace('_',' ') }}</div>
+                  <div class="v">{{ ', '.join(value) if value is iterable and value is not string else value }}</div>
+                  {% set detalhe_key = key ~ '_detalhe' %}
+                  {% if form.avaliacao_clinica.get(detalhe_key) %}
+                    <div class="k">detalhe {{ key.replace('_',' ') }}</div>
+                    <div class="v">{{ form.avaliacao_clinica.get(detalhe_key) }}</div>
+                  {% endif %}
+                {% endif %}
+              {% endfor %}
+              {% if form.avaliacao_clinica.get('observacoes') %}
+                <div class="k">observações</div><div class="v">{{ form.avaliacao_clinica.get('observacoes') }}</div>
+              {% endif %}
+            </div>
+          </div></div>
+          <div class="col-md-12"><div class="sheet-block"><div class="sheet-title">Avaliação de Via Aérea</div>
+            <div class="kvs">
+              {% for key, value in form.avaliacao_via_aerea.items() %}
+                {% if value and key != 'observacoes' %}
+                  <div class="k">{{ key.replace('_',' ') }}</div><div class="v">{{ value }}</div>
+                {% endif %}
+              {% endfor %}
+              {% if form.avaliacao_via_aerea.get('observacoes') %}
+                <div class="k">observações</div><div class="v">{{ form.avaliacao_via_aerea.get('observacoes') }}</div>
+              {% endif %}
+            </div>
+          </div></div>
+          <div class="col-md-12"><div class="sheet-block"><div class="sheet-title">Conduta / Recomendações</div>{{ form.conduta or '-' }}<hr class="my-1">{{ form.recomendacoes or '-' }}</div></div>
+        </div>
+      </div>
+      {% else %}
+      <p class="text-muted">Nenhuma ficha anestésica registrada.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="col-12">
+    <div class="card card-modern p-3">
+      <h5>Anexos do Paciente</h5>
+      <ul>
+      {% for a in attachments %}
+        <li><a href="{{ url_for('attachment', filename=a.stored_name) }}" target="_blank">{{ a.original_name }}</a> <small class="text-muted">({{ a.uploaded_at }})</small></li>
+      {% else %}
+        <li class="text-muted">Sem anexos.</li>
+      {% endfor %}
+      </ul>
+    </div>
+  </div>
+
+  <div class="col-12">
+    <div class="card card-modern p-3">
+      <h5>Log de ações da fila (prontuário)</h5>
+      <ul class="mb-0">
+        {% for log in queue_logs %}
+        <li>{{ log.action_at }} - {{ log.status }} - cirurgia: {{ log.surgery_date or '-' }} - usuário: {{ log.action_by_name or '-' }} - prontuário: {{ log.prontuario_snapshot or '-' }}</li>
+        {% else %}
+        <li class="text-muted">Sem ações registradas.</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+
+
+// ===============================
+// IMPRESSÃO FICHA ANESTÉSICA
+// ===============================
+
+function printAnestheticSheet(elementId) {
+  const target = document.getElementById(elementId);
+  if (!target) return;
+
+  const patientName = "{{ patient.nome_paciente }}";
+  const prontuario = "{{ patient.prontuario or '-' }}";
+  const cns = "{{ patient.cns or '-' }}";
+  const today = new Date().toLocaleString('pt-BR');
+
+  const logoSantaCasa = "{{ url_for('static', filename='img/LOGO_SANTACASA.png') }}";
+  const logoPrefeitura = "{{ url_for('static', filename='img/porto feliz.png') }}";
+
+  const printWindow = window.open('', '_blank', 'width=1200,height=900');
+  if (!printWindow) return;
+
+  const style = `
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        margin: 30px;
+        color: #000;
+        font-size: 12px;
+      }
+
+      .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 2px solid #000;
+        padding-bottom: 10px;
+        margin-bottom: 20px;
+      }
+
+      .logo { height: 60px; }
+
+      .title {
+        text-align: center;
+        flex-grow: 1;
+      }
+
+      .title h2 {
+        margin: 0;
+        font-size: 16px;
+      }
+
+      .subtitle {
+        font-size: 11px;
+      }
+
+      .patient-info {
+        border: 1px solid #000;
+        padding: 8px;
+        margin-bottom: 15px;
+      }
+
+      /* 🔹 ORGANIZAÇÃO REAL DOS BLOCOS */
+      .row {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 10px !important;
+      }
+
+      .col-md-3 { width: 24% !important; }
+      .col-md-4 { width: 32% !important; }
+      .col-md-6 { width: 49% !important; }
+      .col-md-12 { width: 100% !important; }
+
+      .sheet-block {
+        border: 1px solid #000;
+        padding: 6px;
+        margin-bottom: 8px;
+      }
+
+      .sheet-title {
+        font-weight: bold;
+        font-size: 11px;
+        border-bottom: 1px solid #ccc;
+        margin-bottom: 4px;
+      }
+
+      .kvs {
+        display: grid;
+        grid-template-columns: 180px 1fr;
+        gap: 3px 8px;
+      }
+
+      .k {
+        font-weight: bold;
+        font-size: 10px;
+      }
+
+      .v {
+        font-size: 11px;
+      }
+
+      .signature {
+        margin-top: 40px;
+        text-align: center;
+      }
+
+      .line {
+        margin-top: 50px;
+        border-top: 1px solid #000;
+        width: 300px;
+        margin-left: auto;
+        margin-right: auto;
+      }
+
+      .footer {
+        margin-top: 20px;
+        text-align: center;
+        font-size: 10px;
+      }
+
+      hr { border: none; border-top: 1px solid #ccc; }
+
+    </style>
+  `;
+
+  printWindow.document.write(`
+    <html>
+      <head>
+        <title>Ficha Anestésica</title>
+        ${style}
+      </head>
+      <body>
+
+        <div class="header">
+          <img src="${logoSantaCasa}" class="logo">
+          
+          <div class="title">
+            <h2>FICHA DE AVALIAÇÃO PRÉ-ANESTÉSICA</h2>
+            <div class="subtitle">Santa Casa de Misericórdia de Porto Feliz</div>
+          </div>
+
+          <img src="${logoPrefeitura}" class="logo">
+        </div>
+
+        <div class="patient-info">
+          <strong>Paciente:</strong> ${patientName} |
+          <strong>Prontuário:</strong> ${prontuario} |
+          <strong>CNS:</strong> ${cns} |
+          <strong>Emitido em:</strong> ${today}
+        </div>
+
+        ${target.innerHTML}
+
+        <div class="signature">
+          <div class="line"></div>
+          Assinatura do Médico Anestesiologista
+        </div>
+
+        <div class="footer">
+          Documento gerado automaticamente pelo sistema hospitalar
+        </div>
+
+      </body>
+    </html>
+  `);
+
+  printWindow.document.close();
+  printWindow.focus();
+  setTimeout(() => {
+    printWindow.print();
+    printWindow.close();
+  }, 400);
+}
+
+
+// ===============================
+// VALIDAÇÃO AUTOMÁTICA APA
+// ===============================
+const apaForm = document.getElementById('apa-form');
+if (apaForm) {
+  const optionalNames = new Set([
+    'medicacoes_outros',
+    'avaliacao_clinica_observacoes',
+    'avaliacao_via_aerea_observacoes'
+  ]);
+
+  apaForm.querySelectorAll('input[name], select[name], textarea[name]').forEach((el) => {
+    if (el.type !== 'checkbox' && !optionalNames.has(el.name) && !el.name.endsWith('_detalhe')) {
+      el.required = true;
+    }
+  });
+}
+
+
+// ===============================
+// IMPRESSÃO BLOCO FINANCEIRO
+// ===============================
+function printFinancialBlock(elementId) {
+  const target = document.getElementById(elementId);
+  if (!target) return;
+
+  const patientName = "{{ patient.nome_paciente }}";
+  const prontuario = "{{ patient.prontuario or '-' }}";
+  const today = new Date().toLocaleString('pt-BR');
+
+  const logoSantaCasa = "{{ url_for('static', filename='img/LOGO_SANTACASA.png') }}";
+  const logoPrefeitura = "{{ url_for('static', filename='img/porto feliz.png') }}";
+
+  const printWindow = window.open('', '_blank', 'width=1100,height=900');
+  if (!printWindow) return;
+
+  const style = `
+    <style>
+      body { font-family: Arial, sans-serif; margin: 40px; color: #111827; }
+
+      .header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 2px solid #1e293b;
+        padding-bottom: 15px;
+        margin-bottom: 25px;
+      }
+
+      .logo { height: 70px; }
+
+      .title { text-align: center; flex-grow: 1; }
+
+      .title h2 { margin: 0; font-size: 20px; }
+
+      .subtitle { font-size: 13px; color: #475569; margin-top: 4px; }
+
+      .info { margin-bottom: 20px; font-size: 14px; }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px;
+      }
+
+      .block {
+        border: 1px solid #dbe3ee;
+        border-radius: 8px;
+        padding: 12px;
+      }
+
+      .block-title {
+        font-size: 11px;
+        text-transform: uppercase;
+        color: #64748b;
+        margin-bottom: 6px;
+      }
+
+      .block-value {
+        font-size: 15px;
+        font-weight: bold;
+      }
+
+      .signature {
+        margin-top: 60px;
+        display: flex;
+        justify-content: space-between;
+      }
+
+      .signature div {
+        width: 45%;
+        text-align: center;
+        font-size: 12px;
+      }
+
+      .line {
+        margin-top: 50px;
+        border-top: 1px solid #000;
+      }
+
+      .footer {
+        margin-top: 40px;
+        font-size: 12px;
+        text-align: center;
+        color: #64748b;
+      }
+    </style>
+  `;
+
+  const blocksHTML = Array.from(target.querySelectorAll('.sheet-block')).map(block => {
+    const title = block.querySelector('.sheet-title')?.innerText || '';
+    const value = block.innerText.replace(title, '').trim();
+
+    return `
+      <div class="block">
+        <div class="block-title">${title}</div>
+        <div class="block-value">${value}</div>
+      </div>
+    `;
+  }).join('');
+
+  printWindow.document.write(`
+    <html>
+      <head>
+        <title>Bloco Financeiro</title>
+        ${style}
+      </head>
+      <body>
+
+        <div class="header">
+          <img src="${logoSantaCasa}" class="logo">
+
+          <div class="title">
+            <h2>Bloco Financeiro - Agendamento Cirúrgico</h2>
+            <div class="subtitle">
+              Santa Casa de Misericórdia de Porto Feliz
+            </div>
+          </div>
+
+          <img src="${logoPrefeitura}" class="logo">
+        </div>
+
+        <div class="info">
+          <strong>Paciente:</strong> ${patientName}<br>
+          <strong>Prontuário:</strong> ${prontuario}<br>
+          <strong>Data de emissão:</strong> ${today}
+        </div>
+
+        <div class="grid">
+          ${blocksHTML}
+        </div>
+
+        <div class="signature">
+          <div>
+            <div class="line"></div>
+            Responsável pelo orçamento
+          </div>
+          <div>
+            <div class="line"></div>
+            Autorização administrativa
+          </div>
+        </div>
+
+        <div class="footer">
+          Documento gerado automaticamente pelo sistema hospitalar interno
+        </div>
+
+      </body>
+    </html>
+  `);
+
+  printWindow.document.close();
+  printWindow.focus();
+  setTimeout(() => {
+    printWindow.print();
+    printWindow.close();
+  }, 400);
+}
+
+</script>
+{% endblock %}

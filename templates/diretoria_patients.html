@@ -1,0 +1,176 @@
+{% extends 'base.html' %}
+{% block content %}
+
+<style>
+  .section-title {
+    font-weight: 600;
+    letter-spacing: 1px;
+  }
+
+  .table-modern {
+    background: rgba(255,255,255,0.05);
+    backdrop-filter: blur(10px);
+    border-radius: 15px;
+    overflow: hidden;
+  }
+
+  .table-modern thead {
+    background: rgba(255,255,255,0.08);
+  }
+
+  .table-modern th {
+    font-size: .85rem;
+    font-weight: 600;
+    border: none;
+  }
+
+  .table-modern td {
+    border-color: rgba(255,255,255,0.05);
+    vertical-align: middle;
+  }
+
+  .table-modern tbody tr:hover {
+    background: rgba(255,255,255,0.08);
+  }
+
+  .status-badge {
+    padding: 5px 12px;
+    border-radius: 20px;
+    font-size: .75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+
+  .status-pendente {
+    background: rgba(250,204,21,0.2);
+    color: #facc15;
+  }
+
+  .status-aprovado {
+    background: rgba(34,197,94,0.2);
+    color: #22c55e;
+  }
+
+  .status-recusado {
+    background: rgba(239,68,68,0.2);
+    color: #ef4444;
+  }
+
+  .decision-form select,
+  .decision-form input {
+    background: rgba(255,255,255,0.1);
+    border: none;
+    color: #fff;
+  }
+
+  .decision-form input::placeholder {
+    color: rgba(255,255,255,0.6);
+  }
+
+  .decision-form select:focus,
+  .decision-form input:focus {
+    background: rgba(255,255,255,0.2);
+    box-shadow: 0 0 0 2px #ff3c3c;
+    color: #fff;
+  }
+
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h3 class="section-title">Guia da Diretoria</h3>
+  <a class="btn btn-modern-outline"
+     href="{{ url_for('dashboard') }}">
+     Voltar ao painel
+  </a>
+</div>
+
+<div class="card card-modern">
+
+  <p class="text-white mb-4">
+    Área exclusiva para decisão final da diretoria.
+  </p>
+
+  <div class="table-responsive table-modern">
+    <table class="table table-dark align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Paciente</th>
+          <th>Prontuário</th>
+          <th>Especialidade</th>
+          <th>Status</th>
+          <th>Última decisão</th>
+          <th style="min-width:320px;">Ação</th>
+        </tr>
+      </thead>
+      <tbody>
+
+        {% for p in patients %}
+
+        <tr>
+          <td>{{ p.nome_paciente }}</td>
+          <td>{{ p.prontuario or '-' }}</td>
+          <td>{{ p.especialidade or '-' }}</td>
+
+          <td>
+            {% set st = p.diretoria_status or 'pendente' %}
+            <span class="status-badge status-{{ st }}">
+              {{ st }}
+            </span>
+          </td>
+
+          <td>{{ p.diretoria_data or '-' }}</td>
+
+          <td>
+            <form method="post"
+                  action="{{ url_for('diretoria_decide', patient_id=p.id) }}"
+                  class="row g-2 decision-form">
+
+        <div class="col-md-3">
+          <select name="status"
+                  class="form-select form-select-sm"
+                  required
+                  style="background: rgba(255,255,255,0.08);
+                        color: #ffffff;
+                        border: 1px solid rgba(255,255,255,0.15);">
+            <option value="aprovado" style="background:#1e293b; color:#ffffff;">
+              Aprovar
+            </option>
+            <option value="recusado" style="background:#1e293b; color:#ffffff;">
+              Recusar
+            </option>
+          </select>
+        </div>
+
+              <div class="col-md-6">
+                <input class="form-control form-control-sm"
+                       name="comment"
+                       placeholder="Comentário (opcional)">
+              </div>
+
+              <div class="col-md-3 d-grid">
+                <button class="btn btn-modern-outline btn-sm">
+                  Registrar
+                </button>
+              </div>
+
+            </form>
+          </td>
+        </tr>
+
+        {% else %}
+
+        <tr>
+          <td colspan="6"
+              class="text-center text-muted py-5">
+            Nenhum paciente aguardando decisão.
+          </td>
+        </tr>
+
+        {% endfor %}
+
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endblock %}

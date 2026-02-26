@@ -1,0 +1,146 @@
+{% extends 'base.html' %}
+{% block content %}
+
+<style>
+  .section-title {
+    font-weight: 600;
+    letter-spacing: 1px;
+  }
+
+  .form-modern input,
+  .form-modern select {
+    background: rgba(255,255,255,0.1);
+    border: none;
+    color: #fff;
+  }
+
+  .form-modern input::placeholder {
+    color: rgba(255,255,255,0.6);
+  }
+
+  .form-modern input:focus,
+  .form-modern select:focus {
+    background: rgba(255,255,255,0.2);
+    box-shadow: 0 0 0 2px #ff3c3c;
+    color: #fff;
+  }
+
+  .user-row {
+    background: rgba(255,255,255,0.05);
+    border-radius: 15px;
+    padding: 15px;
+    transition: 0.3s ease;
+  }
+
+  .user-row:hover {
+    background: rgba(255,255,255,0.1);
+    transform: translateY(-3px);
+  }
+
+  .role-badge {
+    font-size: .7rem;
+    padding: 5px 10px;
+    border-radius: 20px;
+    background: linear-gradient(45deg, #ff3c3c, #b30000);
+  }
+
+</style>
+
+<div class="row g-4">
+
+  <!-- NOVO USUÁRIO -->
+  <div class="col-md-5">
+    <div class="card card-modern">
+      <h5 class="section-title mb-3">Novo Usuário</h5>
+
+      <form method="post" class="form-modern">
+        <input class="form-control mb-3"
+               name="full_name"
+               placeholder="Nome completo"
+               required>
+
+        <input class="form-control mb-3"
+               name="username"
+               placeholder="Usuário"
+               required>
+
+        <select class="form-select mb-3" name="role" required>
+          {% for key, label in ROLES.items() %}
+          <option value="{{ key }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+
+        <input type="password"
+               class="form-control mb-3"
+               name="password"
+               placeholder="Senha"
+               required>
+
+        <button class="btn btn-modern-outline w-100">
+          Criar Usuário
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- LISTA USUÁRIOS -->
+  <div class="col-md-7">
+    <div class="card card-modern">
+      <h5 class="section-title mb-3">Gerenciar Usuários</h5>
+
+      {% for u in users %}
+      <form method="post"
+            action="{{ url_for('admin_update_user', user_id=u.id) }}"
+            class="user-row mb-3 form-modern">
+
+        <div class="row g-2 align-items-center">
+
+          <div class="col-md-3">
+            <input class="form-control form-control-sm"
+                   name="full_name"
+                   value="{{ u.full_name }}"
+                   required>
+          </div>
+
+          <div class="col-md-2">
+            <input class="form-control form-control-sm"
+                   name="username"
+                   value="{{ u.username }}"
+                   required>
+          </div>
+
+          <div class="col-md-2">
+            <select class="form-select form-select-sm"
+                    name="role">
+              {% for key, label in ROLES.items() %}
+              <option value="{{ key }}"
+                {% if u.role == key %}selected{% endif %}>
+                {{ label }}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="col-md-3">
+            <input class="form-control form-control-sm"
+                   name="new_password"
+                   placeholder="Nova senha (opcional)">
+          </div>
+
+          <div class="col-md-2 d-grid">
+            <button class="btn btn-modern-outline btn-sm">
+              Atualizar
+            </button>
+          </div>
+
+        </div>
+
+      </form>
+      {% endfor %}
+
+    </div>
+  </div>
+
+</div>
+
+{% endblock %}

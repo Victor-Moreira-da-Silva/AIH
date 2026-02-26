@@ -1,0 +1,287 @@
+{% extends 'base.html' %}
+{% block content %}
+
+<div class="card card-modern p-4">
+
+  <!-- HEADER -->
+  <div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+      <h4 class="mb-0">Solicitação de AIH</h4>
+      <small class="text-white">Preenchimento completo obrigatório</small>
+    </div>
+    <button type="button" onclick="window.print()" class="btn btn-outline-secondary">
+      Imprimir
+    </button>
+  </div>
+
+  <form method="post" enctype="multipart/form-data">
+
+    <!-- ================= IDENTIFICAÇÃO ================= -->
+    <div class="section-block mb-4">
+      <h5 class="section-title">Identificação do Paciente</h5>
+
+      <div class="row g-3">
+
+        <div class="col-md-6">
+          <label class="form-label">Nome do Paciente</label>
+          <input name="nome_paciente" class="form-control" required>
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label">Prontuário</label>
+          <input name="prontuario" class="form-control" required>
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label">CPF</label>
+          <input name="cpf" class="form-control" required>
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label">CNS</label>
+          <input name="cns" class="form-control">
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label">Data Nascimento</label>
+          <input type="date" name="data_nascimento" class="form-control" required>
+        </div>
+
+        <div class="col-md-2">
+          <label class="form-label">Sexo</label>
+          <select name="sexo" class="form-select" required>
+            <option value="">Selecione</option>
+            <option value="M">Masculino</option>
+            <option value="F">Feminino</option>
+          </select>
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label">Raça/Cor</label>
+          <input name="raca_cor" class="form-control" required>
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label">Etnia</label>
+          <input name="etnia" class="form-control">
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label">Telefone 1</label>
+          <input name="telefone1" class="form-control" required>
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label">Telefone 2</label>
+          <input name="telefone2" class="form-control">
+        </div>
+
+        <div class="col-md-6">
+          <label class="form-label">Nome da Mãe</label>
+          <input name="nome_mae" class="form-control">
+        </div>
+
+        <div class="col-md-6">
+          <label class="form-label">Responsável</label>
+          <input name="responsavel" class="form-control">
+        </div>
+
+        <div class="col-md-8">
+          <label class="form-label">Endereço</label>
+          <input name="endereco" class="form-control" required>
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label">Município</label>
+          <input name="municipio" class="form-control">
+        </div>
+
+        <div class="col-md-2">
+          <label class="form-label">IBGE Município</label>
+          <input name="ibge" class="form-control">
+        </div>
+
+        <div class="col-md-2">
+          <label class="form-label">UF</label>
+          <input name="uf" class="form-control">
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label">CEP</label>
+          <input name="cep" class="form-control">
+        </div>
+
+      </div>
+    </div>
+
+
+    <!-- ================= JUSTIFICATIVA ================= -->
+    <div class="section-block mb-4">
+      <h5 class="section-title">Justificativa da Internação</h5>
+
+      <div class="mb-3">
+        <label class="form-label">Sinais e Sintomas</label>
+        <textarea name="sinais" class="form-control" required></textarea>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">Condições que Justificam Internação</label>
+        <textarea name="condicoes" class="form-control" required></textarea>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">Provas Diagnósticas</label>
+        <textarea name="provas" class="form-control" required></textarea>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label">Diagnóstico Inicial</label>
+        <input name="diagnostico" class="form-control" required>
+      </div>
+
+      <div class="row g-3">
+
+        <div class="col-md-4">
+          <label class="form-label">CID Principal</label>
+          <input name="cid_principal" class="form-control" required>
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label">CID Secundário</label>
+          <input name="cid_secundario" class="form-control" required>
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label">CID Associado</label>
+          <input name="cid_associado" class="form-control">
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label">Especialidade</label>
+          <select name="especialidade" class="form-select" required>
+            <option value="">Selecione</option>
+            {% for specialty in specialty_options %}
+              <option value="{{ specialty }}">{{ specialty }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label">É prioridade?</label>
+          <select name="prioridade" class="form-select" required>
+            <option value="">Selecione</option>
+            <option value="SIM">SIM</option>
+            <option value="NÃO">NÃO</option>
+          </select>
+        </div>
+
+      </div>
+    </div>
+
+
+    <!-- ================= PROCEDIMENTO ================= -->
+    <div class="section-block mb-4">
+      <h5 class="section-title">Procedimento Solicitado</h5>
+
+      <div class="mb-3">
+        <label class="form-label">Descrição Procedimento</label>
+        <input name="descricao_procedimento" class="form-control">
+      </div>
+
+      <div class="row g-3">
+
+        <div class="col-md-3">
+          <label class="form-label">Código Procedimento</label>
+          <input name="codigo_procedimento" class="form-control">
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label">Clínica</label>
+          <input name="clinica" class="form-control">
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label">Caráter Internação</label>
+          <select name="carater" class="form-select" required>
+            <option value="">Selecione</option>
+            <option value="ELETIVO">Eletivo</option>
+            <option value="URGÊNCIA">Urgência</option>
+          </select>
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label">Documento Profissional</label>
+          <input name="doc_prof" class="form-control">
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label">Nº Documento</label>
+          <input name="numero_doc_prof" class="form-control">
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label">Nome Profissional</label>
+          <input name="nome_prof" class="form-control">
+        </div>
+
+        <div class="col-md-2">
+          <label class="form-label">Data Solicitação</label>
+          <input type="date" class="form-control" value="{{ today }}" readonly>
+        </div>
+
+      </div>
+    </div>
+
+
+    <!-- ================= CAUSA EXTERNA ================= -->
+    <div class="section-block mb-4">
+      <h5 class="section-title">Causa Externa</h5>
+
+      <div class="row g-3">
+
+        <div class="col-md-3"><input name="tipo_acidente" class="form-control" placeholder="Tipo Acidente"></div>
+        <div class="col-md-3"><input name="cnpj_seguradora" class="form-control" placeholder="CNPJ Seguradora"></div>
+        <div class="col-md-3"><input name="cnpj_empresa" class="form-control" placeholder="CNPJ Empresa"></div>
+        <div class="col-md-3"><input name="numero_bilhete" class="form-control" placeholder="Nº Bilhete"></div>
+        <div class="col-md-3"><input name="cnae" class="form-control" placeholder="CNAE"></div>
+        <div class="col-md-3"><input name="serie" class="form-control" placeholder="Série"></div>
+        <div class="col-md-3"><input name="cbor" class="form-control" placeholder="CBOR"></div>
+        <div class="col-md-3"><input name="vinculo_empresa" class="form-control" placeholder="Vínculo Empresa"></div>
+
+      </div>
+    </div>
+
+
+    <!-- ================= AUTORIZAÇÃO ================= -->
+    <div class="section-block mb-4">
+      <h5 class="section-title">Autorização</h5>
+
+      <div class="row g-3">
+
+        <div class="col-md-3">
+          <select name="apa" class="form-select" required>
+            <option value="">Necessita APA?</option>
+            <option value="SIM">Sim</option>
+            <option value="NAO">Não</option>
+          </select>
+        </div>
+
+      </div>
+    </div>
+
+
+    <!-- ================= ANEXOS ================= -->
+    <div class="section-block mb-4">
+      <h5 class="section-title">Anexos</h5>
+      <input type="file" name="files" class="form-control"
+             accept=".pdf,.png,.jpg,.jpeg,.doc,.docx" multiple>
+    </div>
+
+    <div class="text-end">
+      <button class="btn btn-primary px-4">Salvar AIH</button>
+    </div>
+
+  </form>
+</div>
+
+{% endblock %}

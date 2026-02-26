@@ -1,0 +1,166 @@
+{% extends 'base.html' %}
+{% block content %}
+
+<style>
+  .section-title {
+    font-weight: 600;
+    letter-spacing: 1px;
+  }
+
+  .dashboard-card {
+    background: rgba(255,255,255,0.05);
+    backdrop-filter: blur(15px);
+    border-radius: 20px;
+    border: 1px solid rgba(255,255,255,0.08);
+    transition: .3s ease;
+  }
+
+  .dashboard-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 15px 35px rgba(0,0,0,0.3);
+  }
+
+  .metric-label {
+    font-size: .75rem;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+    opacity: .7;
+  }
+
+  .metric-value {
+    font-size: 1.8rem;
+    font-weight: 700;
+  }
+
+  canvas {
+    background: rgba(255,255,255,0.03);
+    border-radius: 15px;
+    padding: 10px;
+  }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h3 class="section-title">Dashboard por Setores</h3>
+  <a class="btn btn-modern-outline"
+     href="{{ url_for('dashboard') }}">
+     Voltar ao painel
+  </a>
+</div>
+
+<!-- CARDS DE MÉTRICAS -->
+<div class="row g-4 mb-4">
+  {% for label, value in general_counts.items() %}
+  <div class="col-md-3">
+    <div class="dashboard-card p-4 h-100 text-center">
+      <div class="metric-label">{{ label }}</div>
+      <div class="metric-value">{{ value }}</div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- GRÁFICOS -->
+<div class="row g-4">
+
+  <div class="col-lg-6">
+    <div class="dashboard-card p-4">
+      <h5 class="mb-4">Pendências por setor</h5>
+      <canvas id="pendingChart" height="220"></canvas>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="dashboard-card p-4">
+      <h5 class="mb-4">Status de agendamento</h5>
+      <canvas id="statusChart" height="220"></canvas>
+    </div>
+  </div>
+
+  <div class="col-12">
+    <div class="dashboard-card p-4">
+      <h5 class="mb-4">Top especialidades de AIH</h5>
+      <canvas id="specialtyChart" height="120"></canvas>
+    </div>
+  </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+  const pending = {{ pending_by_sector | tojson }};
+  const statusMap = {{ scheduling_status_counts | tojson }};
+  const specialtyMap = {{ aih_by_specialty | tojson }};
+
+  new Chart(document.getElementById('pendingChart'), {
+    type: 'bar',
+    data: {
+      labels: Object.keys(pending),
+      datasets: [{
+        label: 'Pendentes',
+        data: Object.values(pending),
+        backgroundColor: '#f97316',
+        borderRadius: 8
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#fff' }, grid: { display: false } },
+        y: { ticks: { color: '#fff' }, grid: { color: 'rgba(255,255,255,0.1)' } }
+      }
+    }
+  });
+
+  new Chart(document.getElementById('statusChart'), {
+    type: 'doughnut',
+    data: {
+      labels: Object.keys(statusMap),
+      datasets: [{
+        data: Object.values(statusMap),
+        backgroundColor: [
+          '#22c55e',
+          '#facc15',
+          '#f97316',
+          '#ef4444',
+          '#0ea5e9',
+          '#a855f7',
+          '#64748b'
+        ],
+        borderWidth: 0
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: {
+          labels: { color: '#fff' }
+        }
+      }
+    }
+  });
+
+  new Chart(document.getElementById('specialtyChart'), {
+    type: 'bar',
+    data: {
+      labels: Object.keys(specialtyMap),
+      datasets: [{
+        label: 'AIH',
+        data: Object.values(specialtyMap),
+        backgroundColor: '#2563eb',
+        borderRadius: 8
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: { ticks: { color: '#fff' }, grid: { color: 'rgba(255,255,255,0.1)' } },
+        y: { ticks: { color: '#fff' }, grid: { display: false } }
+      }
+    }
+  });
+</script>
+
+{% endblock %}

@@ -1,0 +1,357 @@
+{% extends 'base.html' %}
+{% block content %}
+
+<style>
+  .section-title {
+    font-weight: 600;
+    letter-spacing: 1px;
+  }
+
+  .queue-card {
+    background: rgba(255,255,255,0.05);
+    backdrop-filter: blur(15px);
+    border-radius: 20px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+
+  .filter-box input {
+    background: rgba(255,255,255,0.08);
+    border: none;
+    color: #fff;
+  }
+
+  .filter-box input::placeholder {
+    color: rgba(255,255,255,0.6);
+  }
+
+  .filter-box input:focus {
+    background: rgba(255,255,255,0.15);
+    box-shadow: 0 0 0 2px #ff3c3c;
+  }
+
+  .table-modern {
+    background: rgba(255,255,255,0.03);
+  }
+
+  .table-modern thead {
+    background: rgba(255,255,255,0.08);
+  }
+
+  .table-modern th {
+    font-size: .85rem;
+    font-weight: 600;
+    border: none;
+  }
+
+  .table-modern td {
+    border-color: rgba(255,255,255,0.05);
+    vertical-align: middle;
+  }
+
+  .table-modern tbody tr {
+    transition: .2s ease;
+  }
+
+  .table-modern tbody tr:hover {
+    background: rgba(255,255,255,0.08);
+  }
+
+  .priority-yes {
+    background: rgba(239,68,68,0.2);
+    color: #ef4444;
+    border-radius: 20px;
+    padding: 5px 12px;
+    font-size: .75rem;
+    font-weight: 600;
+  }
+
+  .priority-no {
+    background: rgba(148,163,184,0.2);
+    color: #94a3b8;
+    border-radius: 20px;
+    padding: 5px 12px;
+    font-size: .75rem;
+  }
+
+  .age-badge {
+    background: rgba(59,130,246,0.2);
+    color: #3b82f6;
+    border-radius: 20px;
+    padding: 4px 10px;
+    font-size: .75rem;
+  }
+
+  .modal-content {
+    background: #1f2937;
+    color: #fff;
+    border-radius: 15px;
+    border: 1px solid rgba(255,255,255,0.1);
+  }
+
+  .modal-content .form-control {
+    background: rgba(255,255,255,0.1);
+    border: none;
+    color: #fff;
+  }
+
+  .modal-content .form-control:focus {
+    background: rgba(255,255,255,0.2);
+    box-shadow: 0 0 0 2px #ff3c3c;
+  }
+
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h3 class="section-title">Fila Prioritária de Pacientes</h3>
+  <a class="btn btn-modern-outline"
+     href="{{ url_for('dashboard') }}">
+     Voltar ao painel
+  </a>
+</div>
+
+<div class="queue-card p-4">
+
+  <p class="text-white mb-4">
+    Ordenação automática por prioridade médica, oncologia e maior idade.
+  </p>
+
+  <form class="row g-2 mb-4 filter-box" method="get" id="queue-filters">
+
+    <div class="col-md-3">
+      <input class="form-control form-control-sm"
+             name="name"
+             placeholder="Nome"
+             value="{{ filters.name if filters else '' }}">
+    </div>
+
+    <div class="col-md-2">
+      <input class="form-control form-control-sm"
+             name="date"
+             type="date"
+             value="{{ filters.date if filters else '' }}">
+    </div>
+
+    <div class="col-md-2">
+      <input class="form-control form-control-sm"
+             name="prontuario"
+             placeholder="Prontuário"
+             value="{{ filters.prontuario if filters else '' }}">
+    </div>
+
+    <div class="col-md-2">
+      <input class="form-control form-control-sm"
+             name="status"
+             placeholder="Status fila"
+             value="{{ filters.status if filters else '' }}">
+    </div>
+
+    <div class="col-md-2">
+      <input class="form-control form-control-sm"
+             name="especialidade"
+             placeholder="Especialidade"
+             value="{{ filters.especialidade if filters else '' }}">
+    </div>
+
+    <div class="col-md-1 d-grid">
+      <button class="btn btn-modern-outline btn-sm"
+              type="submit">
+        OK
+      </button>
+    </div>
+
+  </form>
+
+  <div class="table-responsive table-modern">
+    <table class="table table-dark align-middle mb-0" id="queue-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Paciente</th>
+          <th>Especialidade</th>
+          <th>Prioridade</th>
+          <th>Idade</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody>
+
+        {% for item in queue %}
+        <tr
+          data-name="{{ (item.nome_paciente or '')|lower }}"
+          data-date="{{ (item.action_at or '') ~ ' ' ~ (item.surgery_date or '') }}"
+          data-prontuario="{{ (item.prontuario or '')|lower }}"
+          data-status="{{ (item.queue_status or 'em_fila')|lower }}"
+          data-especialidade="{{ (item.especialidade or '')|lower }}"
+        >
+
+          <td>{{ loop.index }}</td>
+
+          <td>
+            <strong>{{ item.nome_paciente }}</strong><br>
+            <small class="text-muted">
+              Prontuário: {{ item.prontuario or '-' }}
+            </small>
+          </td>
+
+          <td>{{ item.especialidade or '-' }}</td>
+
+          <td>
+            {% if item.is_prioridade %}
+              <span class="priority-yes">PRIORIDADE</span>
+            {% else %}
+              <span class="priority-no">NORMAL</span>
+            {% endif %}
+          </td>
+
+          <td>
+            <span class="age-badge">
+              {{ item.idade }} anos
+            </span>
+          </td>
+
+          <td>
+            <div class="d-flex gap-2 flex-wrap">
+
+              <a class="btn btn-sm btn-modern-outline"
+                 href="{{ url_for('patient_detail', patient_id=item.id) }}">
+                 Abrir
+              </a>
+
+              {% if logged_user.role == 'agendamento' %}
+
+              <button class="btn btn-sm btn-success"
+                      data-bs-toggle="modal"
+                      data-bs-target="#realizadoModal{{ item.id }}">
+                Realizado
+              </button>
+
+              <form method="post"
+                    action="{{ url_for('queue_update_status', patient_id=item.id) }}">
+                <input type="hidden" name="status" value="cancelado">
+                <button class="btn btn-sm btn-danger">
+                  Cancelado
+                </button>
+              </form>
+
+              {% endif %}
+
+            </div>
+
+            <!-- MODAL -->
+            <div class="modal fade"
+                 id="realizadoModal{{ item.id }}"
+                 tabindex="-1"
+                 aria-hidden="true">
+
+              <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+
+                  <div class="modal-header">
+                    <h5 class="modal-title">
+                      Marcar como realizado
+                    </h5>
+                    <button type="button"
+                            class="btn-close btn-close-white"
+                            data-bs-dismiss="modal">
+                    </button>
+                  </div>
+
+                  <form method="post"
+                        action="{{ url_for('queue_update_status', patient_id=item.id) }}">
+
+                    <div class="modal-body">
+                      <input type="hidden" name="status" value="realizado">
+
+                      <p>
+                        <strong>{{ item.nome_paciente }}</strong><br>
+                        Prontuário: {{ item.prontuario or '-' }}
+                      </p>
+
+                      <label class="form-label">
+                        Data da cirurgia
+                      </label>
+
+                      <input type="date"
+                             name="surgery_date"
+                             class="form-control"
+                             required>
+                    </div>
+
+                    <div class="modal-footer">
+                      <button type="button"
+                              class="btn btn-outline-secondary"
+                              data-bs-dismiss="modal">
+                        Fechar
+                      </button>
+
+                      <button class="btn btn-success">
+                        Confirmar realizado
+                      </button>
+                    </div>
+
+                  </form>
+                </div>
+              </div>
+            </div>
+
+          </td>
+
+        </tr>
+
+        {% else %}
+        <tr>
+          <td colspan="6"
+              class="text-center text-muted py-5">
+            Nenhum paciente na fila no momento.
+          </td>
+        </tr>
+        {% endfor %}
+
+      </tbody>
+    </table>
+  </div>
+
+</div>
+
+<script>
+(function () {
+  const form = document.getElementById('queue-filters');
+  const table = document.getElementById('queue-table');
+  if (!form || !table) return;
+
+  const fields = {
+    name: form.querySelector('[name="name"]'),
+    date: form.querySelector('[name="date"]'),
+    prontuario: form.querySelector('[name="prontuario"]'),
+    status: form.querySelector('[name="status"]'),
+    especialidade: form.querySelector('[name="especialidade"]'),
+  };
+
+  const rows = Array.from(table.querySelectorAll('tbody tr'));
+
+  function applyFilters() {
+    const v = Object.fromEntries(
+      Object.entries(fields).map(([k, el]) => [k, (el?.value || '').toLowerCase().trim()])
+    );
+
+    rows.forEach((row) => {
+      const ok =
+        (!v.name || (row.dataset.name || '').includes(v.name)) &&
+        (!v.date || (row.dataset.date || '').includes(v.date)) &&
+        (!v.prontuario || (row.dataset.prontuario || '').includes(v.prontuario)) &&
+        (!v.status || (row.dataset.status || '').includes(v.status)) &&
+        (!v.especialidade || (row.dataset.especialidade || '').includes(v.especialidade));
+
+      row.style.display = ok ? '' : 'none';
+    });
+  }
+
+  Object.values(fields).forEach((el) => {
+    if (!el) return;
+    el.addEventListener('input', applyFilters);
+    el.addEventListener('change', applyFilters);
+  });
+})();
+</script>
+
+{% endblock %}
