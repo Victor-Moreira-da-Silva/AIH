@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h3 class="section-title">Guia do Autorizador - AIHs pendentes de assinatura</h3>
+  <a class="btn btn-modern-outline" href="{{ url_for('dashboard') }}">Voltar ao painel</a>
+</div>
+
+<div class="card card-modern p-4">
+  <p class="text-white mb-4">Somente AIH e APA ficam visíveis para este perfil. Assine para aprovar a AIH.</p>
+  <div class="table-responsive">
+    <table class="table table-dark align-middle mb-0">
+      <thead>
+        <tr>
+          <th>AIH</th>
+          <th>Paciente</th>
+          <th>Prontuário</th>
+          <th>Especialidade</th>
+          <th>Solicitação</th>
+          <th>AIH / APA</th>
+          <th style="min-width:280px">Ação</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for a in pending_aihs %}
+        <tr>
+          <td>#{{ a.aih_id }}</td>
+          <td>{{ a.nome_paciente }}</td>
+          <td>{{ a.prontuario or '-' }}</td>
+          <td>{{ a.especialidade or '-' }}</td>
+          <td>{{ a.data_solicitacao }}</td>
+          <td><a class="btn btn-sm btn-modern-outline" href="{{ url_for('patient_detail', patient_id=a.patient_id) }}">Ver prontuário</a></td>
+          <td>
+            <form method="post" action="{{ url_for('autorizador_approve_aih', aih_id=a.aih_id) }}" enctype="multipart/form-data" class="d-flex gap-2">
+              <input class="form-control form-control-sm" type="file" name="signature_file" accept=".png,.jpg,.jpeg" required>
+              <button class="btn btn-sm btn-success">Aprovar e assinar</button>
+            </form>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="text-center text-muted py-5">Sem AIHs pendentes de assinatura do autorizador.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

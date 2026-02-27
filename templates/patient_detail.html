@@ -149,7 +149,7 @@
     <div>
       <h4>{{ patient.nome_paciente }}</h4>
       <p class="text-muted mb-0">Prontuário: {{ patient.prontuario or '-' }} | CNS: {{ patient.cns or '-' }}</p>
-      {% if queue_record %}
+      {% if can_view_status and queue_record %}
       <p class="mb-0 small mt-1">
         <strong>Registro da fila no prontuário:</strong>
         Status {{ queue_record.status or '-' }} |
@@ -158,7 +158,7 @@
         Usuário {{ queue_record.updated_by_name or '-' }}
       </p>
       {% endif %}
-      {% if logged_user.role in ['agendamento', 'secretaria', 'adm'] and diretoria_decisions %}
+      {% if can_view_status and logged_user.role in ['agendamento', 'secretaria', 'adm'] and diretoria_decisions %}
       <p class="mb-0 small mt-1">
         <strong>Diretoria no prontuário:</strong>
         Status {{ diretoria_decisions[0].status or '-' }} |
@@ -179,10 +179,11 @@
       {% for a in aihs %}
       <div class="border rounded p-2 mb-2">
         <strong>#{{ a.id }}</strong> - {{ a.diagnostico or 'sem diagnóstico' }}<br>
-        <small>Solicitação: {{ a.data_solicitacao }} | Secretaria: <span class="badge text-bg-secondary">{{ a.secretaria_status }}</span></small>
+          <small>Solicitação: {{ a.data_solicitacao }}{% if can_view_status %} | Secretaria: <span class="badge text-bg-secondary">{{ a.secretaria_status }}</span>{% endif %}</small>
         <div><small>Especialidade: <strong>{{ a.especialidade or '-' }}</strong> | Prioridade: <strong>{{ a.prioridade or '-' }}</strong></small></div>
         <div class="mt-2">
           <a class="btn btn-sm btn-outline-primary" href="{{ url_for('print_aih', aih_id=a.id) }}" target="_blank">Imprimir AIH (PDF)</a>
+          {% if a.final_pdf_stored_name %}<a class="btn btn-sm btn-outline-success ms-1" href="{{ url_for('attachment', filename=a.final_pdf_stored_name) }}" target="_blank">PDF final assinado</a>{% endif %}
         </div>
         {% if a.secretaria_comment %}<div><small>Comentário: {{ a.secretaria_comment }}</small></div>{% endif %}
         {% if logged_user.role in ['secretaria', 'adm'] %}
@@ -217,7 +218,7 @@
       {% endfor %}
       {% endif %}
 
-      {% if logged_user.role in ['agendamento', 'secretaria', 'adm'] and diretoria_decisions %}
+       {% if can_view_status and logged_user.role in ['agendamento', 'secretaria', 'adm'] and diretoria_decisions %}
       <hr>
       <h6>Histórico da diretoria</h6>
       {% for d in diretoria_decisions %}
@@ -230,10 +231,10 @@
     </div>
   </div>
 
-  <div class="col-md-6">
+  {% if can_view_schedule or can_manage_schedule %}<div class="col-md-6">
     <div class="card card-modern p-3 h-100">
-      <h5>Status de Agendamento</h5>
-      {% if logged_user.role in ['agendamento', 'adm'] %}
+      {% if can_view_status %}<h5>Status de Agendamento</h5>{% else %}<h5>Agendamento</h5>{% endif %}
+      {% if can_manage_schedule %}
       <form method="post" action="{{ url_for('update_schedule', patient_id=patient.id) }}" class="mb-3">
         <div class="row g-2">
           <div class="col-md-5"><select name="status" class="form-select form-select-sm">{% for s in status_options %}<option>{{ s }}</option>{% endfor %}</select></div>
@@ -242,13 +243,15 @@
         </div>
       </form>
       {% endif %}
+      {% if can_view_schedule %}
       {% for s in schedules %}
       <div class="border rounded p-2 mb-2"><strong>{{ s.status }}</strong><br><small>{{ s.created_at }} - {{ s.comentario or 'sem comentário' }}</small></div>
       {% else %}<p class="text-muted">Sem atualização.</p>{% endfor %}
+      {% else %}<p class="text-muted">Status de agendamento oculto para este perfil.</p>{% endif %}
     </div>
-  </div>
+  </div>{% endif %}
 
-  {% if logged_user.role in ['agendamento', 'secretaria', 'adm'] %}
+  {% if can_view_financial %}
   <div class="col-12">
     <div class="card card-modern p-3">
       <h5>Bloco Financeiro do Agendamento</h5>
@@ -301,9 +304,9 @@
     <div class="card card-modern p-3">
       <div class="d-flex justify-content-between align-items-center mb-2">
         <h5 class="mb-0">Ficha Anestésica (APA)</h5>
-        <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#apaFormCollapse" aria-expanded="true" aria-controls="apaFormCollapse">Minimizar / Expandir APA</button>
+        {% if can_edit_apa %}<button id="apa-toggle-btn" class="btn btn-sm btn-outline-secondary" type="button" aria-expanded="true" aria-controls="apaFormCollapse">Minimizar / Expandir APA</button>{% endif %}
       </div>
-      {% if logged_user.role in ['anestesista', 'adm'] %}
+      {% if can_edit_apa %}
       <div class="collapse show" id="apaFormCollapse">
       <form method="post" action="{{ url_for('create_anesthetic_form', patient_id=patient.id) }}" id="apa-form">
         <div class="row g-2">
@@ -525,7 +528,7 @@
     </div>
   </div>
 
-  <div class="col-12">
+  {% if can_view_attachments %}<div class="col-12">
     <div class="card card-modern p-3">
       <h5>Anexos do Paciente</h5>
       <ul>
@@ -550,6 +553,7 @@
       </ul>
     </div>
   </div>
+  {% endif %}
 </div>
 
 <script>
@@ -727,6 +731,16 @@ function printAnestheticSheet(elementId) {
   }, 400);
 }
 
+
+// ===============================
+// TOGGLE APA (fallback)
+// ===============================
+const apaToggleBtn = document.getElementById('apa-toggle-btn');
+const apaCollapse = document.getElementById('apaFormCollapse');
+if (apaToggleBtn && apaCollapse && window.bootstrap && window.bootstrap.Collapse) {
+  const instance = window.bootstrap.Collapse.getOrCreateInstance(apaCollapse, {toggle: false});
+  apaToggleBtn.addEventListener('click', () => instance.toggle());
+}
 
 // ===============================
 // VALIDAÇÃO AUTOMÁTICA APA

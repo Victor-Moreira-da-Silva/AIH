@@ -32,7 +32,8 @@
     font-weight: 700;
   }
 
-  .steps { display:flex; gap:.4rem; align-items:center; }
+  .steps { display:flex; gap:.6rem; align-items:center; flex-wrap:wrap; }
+  .step-item{display:flex;align-items:center;gap:.3rem;font-size:.72rem;color:#d1d5db;}
 
   .dot {
     width:14px;
@@ -86,16 +87,22 @@
 
 <div class="d-flex justify-content-between align-items-center mb-4">
   <h3 class="section-title">Painel Operacional</h3>
-  {% if logged_user.role in ['medico', 'adm'] %}
-<a href="{{ url_for('create_aih') }}"
-   class="btn btn-success btn-lg fw-bold d-inline-flex align-items-center gap-2 shadow">
-  <i class="bi bi-file-earmark-medical-fill"></i>
-  Nova Solicitação de AIH
-</a>
+  <div class="d-flex gap-2">
+  {% if logged_user.role == 'adm' %}
+  <a class="btn btn-modern-outline" href="{{ url_for('admin_users') }}">Gerenciar Usuários</a>
   {% endif %}
+  {% if logged_user.role in ['medico', 'adm'] %}
+  <a href="{{ url_for('create_aih') }}"
+    class="btn btn-success btn-lg fw-bold d-inline-flex align-items-center gap-2 shadow">
+    <i class="bi bi-file-earmark-medical-fill"></i>
+    Nova Solicitação de AIH
+  </a>
+  {% endif %}
+</div>
 </div>
 
 <!-- CARDS -->
+<div class="small text-white-50 mb-2">Sequência das etapas: 1) AIH 2) APA 3) Secretaria 4) Agendamento 5) Diretoria</div>
 <div class="row g-4 mb-4">
   <div class="col-md-4">
     <div class="card card-modern stats-card">
@@ -141,7 +148,7 @@
           <th>Nome</th>
           <th>Especialidade</th>
           <th>Prontuário</th>
-          <th>Status</th>
+          {% if logged_user.role not in ['medico', 'anestesista', 'autorizador'] %}<th>Status</th>{% endif %}
           <th>Etapas</th>
           <th></th>
         </tr>
@@ -152,14 +159,14 @@
           <td>{{ p.nome_paciente }}</td>
           <td><span class="specialty-pill">{{ p.especialidade or 'SEM ESPECIALIDADE' }}</span></td>
           <td>{{ p.prontuario or '-' }}</td>
-          <td>{{ p.status_atual or 'sem status' }}</td>
+          {% if logged_user.role not in ['medico', 'anestesista', 'autorizador'] %}<td>{{ p.status_atual or 'sem status' }}</td>{% endif %}
           <td>
             <div class="steps">
-              <span class="dot {{ p.dot_aih }}"></span>
-              <span class="dot {{ p.dot_agendamento }}"></span>
-              <span class="dot {{ p.dot_apa }}"></span>
-              <span class="dot {{ p.dot_secretaria }}"></span>
-              <span class="dot {{ p.dot_diretoria }}"></span>
+              <span class="step-item" title="AIH"><span class="dot {{ p.dot_aih }}"></span>AIH</span>
+              <span class="step-item" title="APA"><span class="dot {{ p.dot_apa }}"></span>APA</span>
+              <span class="step-item" title="Secretaria"><span class="dot {{ p.dot_secretaria }}"></span>Secretaria</span>
+              <span class="step-item" title="Agendamento"><span class="dot {{ p.dot_agendamento }}"></span>Agendamento</span>
+              <span class="step-item" title="Diretoria"><span class="dot {{ p.dot_diretoria }}"></span>Diretoria</span>
             </div>
           </td>
           <td>
@@ -175,12 +182,44 @@
   </div>
 </div>
 
-{% if logged_user.role == 'adm' %}
-<div class="mt-4">
-  <a class="btn btn-modern-outline" href="{{ url_for('admin_users') }}">
-    Gerenciar Usuários
-  </a>
-</div>
-{% endif %}
+<script>
+(() => {
+  const form = document.getElementById('dashboard-filters');
+  const table = document.getElementById('dashboard-table');
+  if (!form || !table) return;
+  const rows = Array.from(table.querySelectorAll('tbody tr'));
+  const inputs = {
+    name: form.querySelector('[name="name"]'),
+    prontuario: form.querySelector('[name="prontuario"]'),
+    status: form.querySelector('[name="status"]'),
+    especialidade: form.querySelector('[name="especialidade"]'),
+  };
+  const hasStatus = !!table.querySelector('thead th:nth-child(4)') && table.querySelector('thead th:nth-child(4)').textContent.trim().toLowerCase() === 'status';
 
+  function apply() {
+    const name = (inputs.name?.value || '').toLowerCase();
+    const prontuario = (inputs.prontuario?.value || '').toLowerCase();
+    const status = (inputs.status?.value || '').toLowerCase();
+    const especialidade = (inputs.especialidade?.value || '').toLowerCase();
+
+    rows.forEach((row) => {
+      const cols = row.querySelectorAll('td');
+      const txtName = (cols[0]?.textContent || '').toLowerCase();
+      const txtEsp = (cols[1]?.textContent || '').toLowerCase();
+      const txtPront = (cols[2]?.textContent || '').toLowerCase();
+      const txtStatus = hasStatus ? (cols[3]?.textContent || '').toLowerCase() : '';
+
+      const ok = (!name || txtName.includes(name))
+        && (!prontuario || txtPront.includes(prontuario))
+        && (!especialidade || txtEsp.includes(especialidade))
+        && (!status || txtStatus.includes(status));
+
+      row.style.display = ok ? '' : 'none';
+    });
+  }
+
+  Object.values(inputs).forEach((i) => i && i.addEventListener('input', apply));
+  form.addEventListener('submit', (e) => { e.preventDefault(); apply(); });
+})();
+</script>
 {% endblock %}

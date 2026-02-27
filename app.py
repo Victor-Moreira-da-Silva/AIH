@@ -3,6 +3,7 @@ import os
 import sqlite3
 from io import BytesIO
 from datetime import date, datetime
+from zoneinfo import ZoneInfo
 from functools import wraps
 from pathlib import Path
 
@@ -33,6 +34,7 @@ ROLES = {
     "agendamento": "Agendamento",
     "secretaria": "Secretaria",
     "diretoria": "Diretoria",
+    "autorizador": "Autorizador",
 }
 
 STATUS_OPTIONS = [
@@ -188,6 +190,7 @@ def draw_text_wrapped(pdf_canvas, texto, x, y, largura_max, altura_linha=12, fon
 def gerar_pdf_aih(dados):
     from pypdf import PdfReader, PdfWriter
     from reportlab.lib.pagesizes import A4
+    from reportlab.lib.utils import ImageReader
     from reportlab.pdfgen import canvas
 
     modelo = Path(app.config["AIH_TEMPLATE_PDF"])
@@ -256,6 +259,18 @@ def gerar_pdf_aih(dados):
     pdf_canvas.drawString(35, 75, dados.get("doc_autorizador") or "")
     pdf_canvas.drawString(107, 78, "x")
 
+    assinatura_stored_name = (dados.get("assinatura_stored_name") or "").strip()
+    if assinatura_stored_name:
+        assinatura_path = UPLOAD_DIR / assinatura_stored_name
+        if assinatura_path.exists():
+            pdf_canvas.drawImage(ImageReader(str(assinatura_path)), 35, 112, width=200, height=45, mask="auto")
+
+    autorizador_assinatura = (dados.get("autorizador_assinatura_stored_name") or "").strip()
+    if autorizador_assinatura:
+        autorizador_path = UPLOAD_DIR / autorizador_assinatura
+        if autorizador_path.exists():
+            pdf_canvas.drawImage(ImageReader(str(autorizador_path)), 285, 112, width=200, height=45, mask="auto")
+
     pdf_canvas.save()
     overlay_buffer.seek(0)
     overlay = PdfReader(overlay_buffer)
@@ -285,7 +300,7 @@ def close_db(exception=None):
 
 
 def iso_now():
-    return datetime.utcnow().replace(microsecond=0).isoformat()
+    return datetime.now(ZoneInfo("America/Sao_Paulo")).replace(microsecond=0).isoformat()
 
 
 def parse_brl_value(value):
@@ -542,12 +557,45 @@ def init_db():
             FOREIGN KEY(patient_id) REFERENCES patients(id),
             FOREIGN KEY(decided_by) REFERENCES users(id)
         );
+        
+        CREATE TABLE IF NOT EXISTS doctor_signatures (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            doctor_user_id INTEGER NOT NULL UNIQUE,
+            uploaded_by INTEGER NOT NULL,
+            original_name TEXT NOT NULL,
+            stored_name TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(doctor_user_id) REFERENCES users(id),
+            FOREIGN KEY(uploaded_by) REFERENCES users(id)
+        );
+
+        CREATE TABLE IF NOT EXISTS authorizer_signatures (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            authorizer_user_id INTEGER NOT NULL UNIQUE,
+            original_name TEXT NOT NULL,
+            stored_name TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(authorizer_user_id) REFERENCES users(id)
+        );
+
+        CREATE TABLE IF NOT EXISTS aih_authorizations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            aih_id INTEGER NOT NULL UNIQUE,
+            patient_id INTEGER NOT NULL,
+            authorized_by INTEGER NOT NULL,
+            signature_stored_name TEXT NOT NULL,
+            signature_original_name TEXT NOT NULL,
+            authorized_at TEXT NOT NULL,
+            FOREIGN KEY(aih_id) REFERENCES aih_requests(id),
+            FOREIGN KEY(patient_id) REFERENCES patients(id),
+            FOREIGN KEY(authorized_by) REFERENCES users(id)
+        );
         """
     )
 
     table_columns = {
         "patients": [("cpf", "TEXT")],
-        "aih_requests": [("especialidade", "TEXT"), ("prioridade", "TEXT")],
+        "aih_requests": [("especialidade", "TEXT"), ("prioridade", "TEXT"), ("assinatura_stored_name", "TEXT"), ("final_pdf_stored_name", "TEXT")],
         "queue_patient_status": [
             ("prontuario_snapshot", "TEXT"),
             ("surgery_date", "TEXT"),
@@ -569,6 +617,47 @@ def init_db():
 
     db.commit()
     db.close()
+
+def maybe_finalize_aih_pdf(aih_id, db):
+    row = db.execute(
+        """
+        SELECT a.*, p.prontuario
+        FROM aih_requests a
+        JOIN patients p ON p.id = a.patient_id
+        WHERE a.id=?
+        """,
+        (aih_id,),
+    ).fetchone()
+    if not row:
+        return
+
+    already = (row["final_pdf_stored_name"] or "").strip()
+    if already:
+        return
+
+    autorizacao = db.execute(
+        "SELECT * FROM aih_authorizations WHERE aih_id=?",
+        (aih_id,),
+    ).fetchone()
+
+    if not (row["assinatura_stored_name"] and autorizacao and (row["secretaria_status"] or "").lower() == "autorizada"):
+        return
+
+    try:
+        dados = dict(row)
+        dados["autorizador_assinatura_stored_name"] = autorizacao["signature_stored_name"]
+        pdf_buffer = gerar_pdf_aih(dados)
+        prontuario = (row["prontuario"] or "sem_prontuario").replace("/", "-")
+        stored_name = f"{aih_id}_{secure_filename(prontuario)}.pdf"
+        with open(UPLOAD_DIR / stored_name, "wb") as fp:
+            fp.write(pdf_buffer.read())
+
+        db.execute(
+            "UPDATE aih_requests SET final_pdf_stored_name=? WHERE id=?",
+            (stored_name, aih_id),
+        )
+    except Exception:
+        return
 
 
 def current_user():
@@ -738,9 +827,9 @@ def dashboard():
         if filters["etapa"]:
             etapa_map = {
                 "aih": p["dot_aih"],
-                "agendamento": p["dot_agendamento"],
                 "apa": p["dot_apa"],
                 "secretaria": p["dot_secretaria"],
+                "agendamento": p["dot_agendamento"],
                 "diretoria": p["dot_diretoria"],
             }
             matched = any(filters["etapa"] in f"{k}:{v}" for k, v in etapa_map.items())
@@ -1083,7 +1172,59 @@ def admin_users():
             except sqlite3.IntegrityError:
                 flash("Usuário já existe.", "danger")
     users = db.execute("SELECT id, username, full_name, role, created_at FROM users ORDER BY id DESC").fetchall()
-    return render_template("admin_users.html", users=users)
+
+
+    doctors = [u for u in users if u["role"] == "medico"]
+    signatures = db.execute(
+        """
+        SELECT ds.*, u.full_name AS doctor_name
+        FROM doctor_signatures ds
+        JOIN users u ON u.id = ds.doctor_user_id
+        ORDER BY ds.id DESC
+        """
+    ).fetchall()
+    return render_template("admin_users.html", users=users, doctors=doctors, signatures=signatures)
+
+
+@app.route("/admin/signatures", methods=["POST"])
+@role_required("adm")
+def admin_upload_signature():
+    doctor_user_id = (request.form.get("doctor_user_id") or "").strip()
+    signature = request.files.get("signature_file")
+
+    if not doctor_user_id.isdigit():
+        flash("Selecione um médico válido.", "danger")
+        return redirect(url_for("admin_users"))
+
+    if not signature or not signature.filename:
+        flash("Envie a imagem da assinatura.", "danger")
+        return redirect(url_for("admin_users"))
+
+    db = get_db()
+    doctor = db.execute("SELECT id, role FROM users WHERE id=?", (int(doctor_user_id),)).fetchone()
+    if not doctor or doctor["role"] != "medico":
+        flash("A assinatura só pode ser vinculada a usuários médicos.", "danger")
+        return redirect(url_for("admin_users"))
+
+    original = signature.filename
+    stored = f"sig_{datetime.utcnow().timestamp()}_{secure_filename(original)}"
+    signature.save(UPLOAD_DIR / stored)
+
+    db.execute(
+        """
+        INSERT INTO doctor_signatures (doctor_user_id, uploaded_by, original_name, stored_name, created_at)
+        VALUES (?,?,?,?,?)
+        ON CONFLICT(doctor_user_id) DO UPDATE SET
+            uploaded_by=excluded.uploaded_by,
+            original_name=excluded.original_name,
+            stored_name=excluded.stored_name,
+            created_at=excluded.created_at
+        """,
+        (int(doctor_user_id), current_user()["id"], original, stored, iso_now()),
+    )
+    db.commit()
+    flash("Assinatura médica salva com sucesso.", "success")
+    return redirect(url_for("admin_users"))
 
 
 @app.route("/admin/users/<int:user_id>/update", methods=["POST"])
@@ -1202,6 +1343,7 @@ def patient_detail(patient_id):
     ).fetchall()
 
     parsed_forms = []
+    can_view_status = current_user()["role"] not in ["medico", "anestesista", "autorizador"]
     for form in anesthetic_forms:
         row = dict(form)
         for list_field in ["medicacoes", "planejamento_anestesico"]:
@@ -1232,6 +1374,12 @@ def patient_detail(patient_id):
         secretaria_authorizations=secretaria_authorizations,
         diretoria_decisions=diretoria_decisions,
         anesthetic_forms=parsed_forms,
+        can_view_status=can_view_status,
+        can_manage_schedule=current_user()["role"] in ["agendamento", "adm"],
+        can_view_schedule=current_user()["role"] in ["agendamento", "secretaria", "adm", "diretoria"],
+        can_view_financial=current_user()["role"] in ["agendamento", "secretaria", "adm"],
+        can_edit_apa=current_user()["role"] in ["anestesista", "adm"],
+        can_view_attachments=current_user()["role"] in ["adm", "secretaria", "agendamento", "diretoria"],
     )
 
 
@@ -1272,6 +1420,14 @@ def create_aih():
             flash("Campos obrigatórios pendentes: " + ", ".join(missing), "danger")
             return render_template("aih_form.html")
 
+        signature = db.execute(
+            "SELECT stored_name FROM doctor_signatures WHERE doctor_user_id=?",
+            (current_user()["id"],),
+        ).fetchone()
+        if not signature:
+            flash("Este médico não possui assinatura cadastrada. Solicite ao ADM o cadastro da assinatura.", "danger")
+            return render_template("aih_form.html")
+
         db.execute(
             """
             INSERT INTO patients (
@@ -1309,8 +1465,8 @@ def create_aih():
                 descricao_procedimento, codigo_procedimento, clinica, carater, doc_prof, numero_doc_prof, nome_prof,
                 data_solicitacao, tipo_acidente, cnpj_seguradora, cnpj_empresa, numero_bilhete, cnae, serie, cbor,
                 vinculo_empresa, nome_autorizador, orgao_emissor, doc_autorizador, numero_doc_autorizador, data_autorizacao,
-                numero_autorizacao, apa, especialidade, prioridade, created_at
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                numero_autorizacao, apa, especialidade, prioridade, assinatura_stored_name, created_at
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             """,
             (
                 patient_id,
@@ -1347,6 +1503,7 @@ def create_aih():
                 fields.get("apa"),
                 fields.get("especialidade"),
                 fields.get("prioridade"),
+                signature["stored_name"],
                 iso_now(),
             ),
         )
@@ -1422,6 +1579,7 @@ def secretaria_approve(aih_id):
             iso_now(),
         ),
     )
+    maybe_finalize_aih_pdf(aih_id, db)
     db.commit()
     flash("Decisão da secretaria registrada com auditoria.", "success")
     return redirect(request.referrer or url_for("dashboard"))
@@ -1435,7 +1593,8 @@ def print_aih(aih_id):
         """
         SELECT a.*, p.nome_paciente, p.prontuario, p.cpf, p.cns, p.data_nascimento, p.sexo, p.raca_cor,
                p.etnia, p.telefone1, p.telefone2, p.nome_mae, p.responsavel, p.endereco,
-               p.municipio, p.ibge, p.uf, p.cep
+               p.municipio, p.ibge, p.uf, p.cep,
+               (SELECT aa.signature_stored_name FROM aih_authorizations aa WHERE aa.aih_id = a.id) AS autorizador_assinatura_stored_name
         FROM aih_requests a
         JOIN patients p ON p.id = a.patient_id
         WHERE a.id=?
@@ -1446,6 +1605,10 @@ def print_aih(aih_id):
     if not row:
         flash("AIH não encontrada.", "danger")
         return redirect(url_for("dashboard"))
+
+    final_pdf = (row["final_pdf_stored_name"] or "").strip()
+    if final_pdf and (UPLOAD_DIR / final_pdf).exists():
+        return send_from_directory(UPLOAD_DIR, final_pdf, mimetype="application/pdf", as_attachment=False, download_name=final_pdf)
 
     try:
         pdf_buffer = gerar_pdf_aih(dict(row))
@@ -1595,6 +1758,95 @@ def create_anesthetic_form(patient_id):
     db.commit()
     flash("Ficha anestésica (APA) registrada.", "success")
     return redirect(url_for("patient_detail", patient_id=patient_id))
+
+@app.route("/anestesista/apa-pendentes")
+@role_required("anestesista")
+def anestesista_pending_apa():
+    db = get_db()
+    pending = db.execute(
+        """
+        SELECT p.id AS patient_id, p.nome_paciente, p.prontuario,
+               a.id AS aih_id, a.data_solicitacao, a.especialidade
+        FROM aih_requests a
+        JOIN patients p ON p.id = a.patient_id
+        WHERE a.id = (
+            SELECT ax.id FROM aih_requests ax
+            WHERE ax.patient_id = a.patient_id
+            ORDER BY ax.id DESC LIMIT 1
+        )
+          AND UPPER(COALESCE(a.apa, 'NAO')) = 'SIM'
+          AND (SELECT COUNT(*) FROM anesthetic_forms af WHERE af.patient_id = a.patient_id) = 0
+        ORDER BY a.id DESC
+        """
+    ).fetchall()
+    return render_template("anestesista_pending_apa.html", pending_apas=pending)
+
+
+@app.route("/autorizador/aih-pendentes")
+@role_required("autorizador")
+def autorizador_pending_aih():
+    db = get_db()
+    pending = db.execute(
+        """
+        SELECT a.id AS aih_id, a.patient_id, a.data_solicitacao, a.especialidade, a.diagnostico,
+               p.nome_paciente, p.prontuario
+        FROM aih_requests a
+        JOIN patients p ON p.id = a.patient_id
+        LEFT JOIN aih_authorizations aa ON aa.aih_id = a.id
+        WHERE aa.id IS NULL
+        ORDER BY a.id DESC
+        """
+    ).fetchall()
+    return render_template("autorizador_pending_aih.html", pending_aihs=pending)
+
+
+@app.route("/autorizador/aih/<int:aih_id>/aprovar", methods=["POST"])
+@role_required("autorizador")
+def autorizador_approve_aih(aih_id):
+    signature_file = request.files.get("signature_file")
+    db = get_db()
+
+    row = db.execute("SELECT a.id, a.patient_id FROM aih_requests a WHERE a.id=?", (aih_id,)).fetchone()
+    if not row:
+        flash("AIH não encontrada.", "danger")
+        return redirect(url_for("autorizador_pending_aih"))
+
+    existing = db.execute("SELECT id FROM aih_authorizations WHERE aih_id=?", (aih_id,)).fetchone()
+    if existing:
+        flash("Esta AIH já foi assinada pelo autorizador.", "info")
+        return redirect(url_for("autorizador_pending_aih"))
+
+    if not signature_file or not signature_file.filename:
+        flash("Envie a assinatura para aprovar a AIH.", "danger")
+        return redirect(url_for("autorizador_pending_aih"))
+
+    original = signature_file.filename
+    stored = f"auth_{datetime.now(ZoneInfo('America/Sao_Paulo')).timestamp()}_{secure_filename(original)}"
+    signature_file.save(UPLOAD_DIR / stored)
+
+    db.execute(
+        """
+        INSERT INTO authorizer_signatures (authorizer_user_id, original_name, stored_name, created_at)
+        VALUES (?,?,?,?)
+        ON CONFLICT(authorizer_user_id) DO UPDATE SET
+            original_name=excluded.original_name,
+            stored_name=excluded.stored_name,
+            created_at=excluded.created_at
+        """,
+        (current_user()["id"], original, stored, iso_now()),
+    )
+
+    db.execute(
+        """
+        INSERT INTO aih_authorizations (aih_id, patient_id, authorized_by, signature_stored_name, signature_original_name, authorized_at)
+        VALUES (?,?,?,?,?,?)
+        """,
+        (aih_id, row["patient_id"], current_user()["id"], stored, original, iso_now()),
+    )
+    maybe_finalize_aih_pdf(aih_id, db)
+    db.commit()
+    flash("AIH aprovada e assinada pelo autorizador.", "success")
+    return redirect(url_for("autorizador_pending_aih"))
 
 
 @app.route("/schedule/new/<int:patient_id>", methods=["POST"])

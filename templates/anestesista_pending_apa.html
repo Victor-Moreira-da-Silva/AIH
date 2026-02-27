@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h3 class="section-title">Guia do Anestesista - Pendências APA</h3>
+  <a class="btn btn-modern-outline" href="{{ url_for('dashboard') }}">Voltar ao painel</a>
+</div>
+
+<div class="card card-modern p-4">
+  <p class="text-white mb-4">Pacientes com AIH marcada com APA = SIM e sem ficha anestésica registrada.</p>
+  <div class="table-responsive">
+    <table class="table table-dark align-middle mb-0">
+      <thead>
+        <tr>
+          <th>AIH</th><th>Paciente</th><th>Prontuário</th><th>Especialidade</th><th>Solicitação</th><th>Ação</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for p in pending_apas %}
+        <tr>
+          <td>#{{ p.aih_id }}</td>
+          <td>{{ p.nome_paciente }}</td>
+          <td>{{ p.prontuario or '-' }}</td>
+          <td>{{ p.especialidade or '-' }}</td>
+          <td>{{ p.data_solicitacao }}</td>
+          <td><a class="btn btn-sm btn-modern-outline" href="{{ url_for('patient_detail', patient_id=p.patient_id) }}">Abrir prontuário</a></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="text-center text-muted py-5">Sem pendências de APA no momento.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

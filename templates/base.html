@@ -115,6 +115,20 @@
       </a>
       {% endif %}
 
+            {% if logged_user.role in ['anestesista', 'adm'] %}
+      <a class="btn btn-modern-outline btn-sm"
+         href="{{ url_for('anestesista_pending_apa') }}">
+         Guia Anestesista (APA)
+      </a>
+      {% endif %}
+
+      {% if logged_user.role in ['autorizador', 'adm'] %}
+      <a class="btn btn-modern-outline btn-sm"
+         href="{{ url_for('autorizador_pending_aih') }}">
+         Guia Autorizador
+      </a>
+      {% endif %}
+
       {% if logged_user.role in ['diretoria', 'secretaria', 'agendamento', 'adm'] %}
       <a class="btn btn-modern-outline btn-sm"
          href="{{ url_for('sector_dashboard') }}">
