@@ -154,7 +154,10 @@ def formatar_data(data_iso):
     try:
         return datetime.strptime(str(data_iso), "%Y-%m-%d").strftime("%d/%m/%Y")
     except ValueError:
-        return str(data_iso)
+        try:
+            return datetime.fromisoformat(str(data_iso)).strftime("%d/%m/%Y %H:%M:%S")
+        except ValueError:
+            return str(data_iso)
 
 
 def marcar_opcao(pdf_canvas, valor, esperado, x, y):
@@ -238,8 +241,8 @@ def gerar_pdf_aih(dados):
     pdf_canvas.drawString(35, 315, dados.get("diagnostico") or "")
     pdf_canvas.drawString(35, 275, dados.get("descricao_procedimento") or "")
     pdf_canvas.drawString(405, 275, dados.get("codigo_procedimento") or "")
-    pdf_canvas.drawString(306, 228, formatar_data(dados.get("data_solicitacao")))
-    pdf_canvas.drawString(45, 40, formatar_data(dados.get("data_autorizacao")))
+    pdf_canvas.drawString(290, 228, formatar_data(dados.get("data_solicitacao")))
+    pdf_canvas.drawString(30, 40, formatar_data(dados.get("data_autorizacao")))
     pdf_canvas.drawString(35, 228, dados.get("nome_prof") or "")
     desenhar_campos(pdf_canvas, dados.get("numero_doc_prof"), 340, 250)
     pdf_canvas.drawString(300, 250, dados.get("doc_prof") or "")
@@ -263,13 +266,13 @@ def gerar_pdf_aih(dados):
     if assinatura_stored_name:
         assinatura_path = UPLOAD_DIR / assinatura_stored_name
         if assinatura_path.exists():
-            pdf_canvas.drawImage(ImageReader(str(assinatura_path)), 35, 112, width=200, height=45, mask="auto")
+            pdf_canvas.drawImage(ImageReader(str(assinatura_path)), 358, 210, width=200, height=45, mask="auto")
 
     autorizador_assinatura = (dados.get("autorizador_assinatura_stored_name") or "").strip()
     if autorizador_assinatura:
         autorizador_path = UPLOAD_DIR / autorizador_assinatura
         if autorizador_path.exists():
-            pdf_canvas.drawImage(ImageReader(str(autorizador_path)), 285, 112, width=200, height=45, mask="auto")
+            pdf_canvas.drawImage(ImageReader(str(autorizador_path)), 150, 24, width=200, height=45, mask="auto")
 
     pdf_canvas.save()
     overlay_buffer.seek(0)
@@ -302,6 +305,26 @@ def close_db(exception=None):
 def iso_now():
     return datetime.now(ZoneInfo("America/Sao_Paulo")).replace(microsecond=0).isoformat()
 
+def log_audit(action, entity, entity_id, old_data=None, new_data=None, patient_id=None):
+    user = current_user()
+    if not user:
+        return
+    get_db().execute(
+        """
+        INSERT INTO audit_logs (action, entity, entity_id, patient_id, old_data, new_data, changed_by, changed_at)
+        VALUES (?,?,?,?,?,?,?,?)
+        """,
+        (
+            action,
+            entity,
+            str(entity_id) if entity_id is not None else None,
+            patient_id,
+            json.dumps(old_data, ensure_ascii=False) if old_data is not None else None,
+            json.dumps(new_data, ensure_ascii=False) if new_data is not None else None,
+            user["id"],
+            iso_now(),
+        ),
+    )
 
 def parse_brl_value(value):
     if value is None:
@@ -590,12 +613,48 @@ def init_db():
             FOREIGN KEY(patient_id) REFERENCES patients(id),
             FOREIGN KEY(authorized_by) REFERENCES users(id)
         );
+
+
+        CREATE TABLE IF NOT EXISTS anesthesist_signatures (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            anesthesist_user_id INTEGER NOT NULL UNIQUE,
+            uploaded_by INTEGER NOT NULL,
+            original_name TEXT NOT NULL,
+            stored_name TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(anesthesist_user_id) REFERENCES users(id),
+            FOREIGN KEY(uploaded_by) REFERENCES users(id)
+        );
+
+        CREATE TABLE IF NOT EXISTS audit_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            action TEXT NOT NULL,
+            entity TEXT NOT NULL,
+            entity_id TEXT,
+            patient_id INTEGER,
+            old_data TEXT,
+            new_data TEXT,
+            changed_by INTEGER NOT NULL,
+            changed_at TEXT NOT NULL,
+            FOREIGN KEY(patient_id) REFERENCES patients(id),
+            FOREIGN KEY(changed_by) REFERENCES users(id)
+        );
         """
     )
 
     table_columns = {
         "patients": [("cpf", "TEXT")],
-        "aih_requests": [("especialidade", "TEXT"), ("prioridade", "TEXT"), ("assinatura_stored_name", "TEXT"), ("final_pdf_stored_name", "TEXT")],
+        "aih_requests": [
+            ("especialidade", "TEXT"),
+            ("prioridade", "TEXT"),
+            ("assinatura_stored_name", "TEXT"),
+            ("final_pdf_stored_name", "TEXT"),
+        ],
+        "anesthetic_forms": [
+            ("attachment_original_name", "TEXT"),
+            ("attachment_stored_name", "TEXT"),
+            ("assinatura_stored_name", "TEXT"),
+        ],
         "queue_patient_status": [
             ("prontuario_snapshot", "TEXT"),
             ("surgery_date", "TEXT"),
@@ -746,7 +805,6 @@ def dashboard():
         "name": request.args.get("name", "").strip(),
         "date": request.args.get("date", "").strip(),
         "prontuario": request.args.get("prontuario", "").strip(),
-        "status": request.args.get("status", "").strip().lower(),
         "especialidade": request.args.get("especialidade", "").strip().lower(),
         "etapa": request.args.get("etapa", "").strip().lower(),
     }
@@ -820,8 +878,6 @@ def dashboard():
             continue
         if filters["prontuario"] and filters["prontuario"].lower() not in (p.get("prontuario") or "").lower():
             continue
-        if filters["status"] and filters["status"] not in (p.get("status_atual") or "").lower():
-            continue
         if filters["especialidade"] and filters["especialidade"] not in (p.get("especialidade") or "").lower():
             continue
         if filters["etapa"]:
@@ -859,7 +915,6 @@ def priority_queue():
         "name": request.args.get("name", "").strip(),
         "date": request.args.get("date", "").strip(),
         "prontuario": request.args.get("prontuario", "").strip(),
-        "status": request.args.get("status", "").strip().lower(),
         "especialidade": request.args.get("especialidade", "").strip().lower(),
     }
     rows = db.execute(
@@ -907,9 +962,7 @@ def priority_queue():
             continue
         if filters["especialidade"] and filters["especialidade"] not in (item.get("especialidade") or "").lower():
             continue
-        row_status = (item.get("queue_status") or "em_fila").lower()
-        if filters["status"] and filters["status"] not in row_status:
-            continue
+
         filtered_queue.append(item)
 
     filtered_queue.sort(
@@ -942,10 +995,10 @@ def queue_update_status(patient_id):
         flash("Paciente não encontrado.", "danger")
         return redirect(url_for("priority_queue"))
 
+    before = db.execute("SELECT status, surgery_date FROM queue_patient_status WHERE patient_id=?", (patient_id,)).fetchone()
     surgery_date = (request.form.get("surgery_date") or "").strip()
     if status == "realizado" and not surgery_date:
-        flash("Para marcar como realizado, informe a data da cirurgia.", "danger")
-        return redirect(url_for("priority_queue"))
+        surgery_date = date.today().isoformat()
     if status == "cancelado":
         surgery_date = ""
 
@@ -971,6 +1024,14 @@ def queue_update_status(patient_id):
         VALUES (?,?,?,?,?,?)
         """,
         (patient_id, patient["prontuario"], status, surgery_date or None, current_user()["id"], action_at),
+    )
+    log_audit(
+        "update",
+        "queue_status",
+        patient_id,
+        old_data=dict(before) if before else {},
+        new_data={"status": status, "surgery_date": surgery_date or None},
+        patient_id=patient_id,
     )
     db.commit()
     flash(f"Paciente marcado como {status} na fila.", "success")
@@ -1133,6 +1194,7 @@ def diretoria_decide(patient_id):
         return redirect(url_for("diretoria_patients"))
 
     db = get_db()
+    before = db.execute("SELECT status, comment FROM diretoria_decisions WHERE patient_id=? ORDER BY id DESC LIMIT 1", (patient_id,)).fetchone()
     exists = db.execute("SELECT id FROM patients WHERE id=?", (patient_id,)).fetchone()
     if not exists:
         flash("Paciente não encontrado.", "danger")
@@ -1144,6 +1206,14 @@ def diretoria_decide(patient_id):
         VALUES (?,?,?,?,?)
         """,
         (patient_id, status, (request.form.get("comment") or "").strip(), current_user()["id"], iso_now()),
+    )
+    log_audit(
+        "update",
+        "diretoria_decision",
+        patient_id,
+        old_data=dict(before) if before else {},
+        new_data={"status": status, "comment": (request.form.get("comment") or "").strip()},
+        patient_id=patient_id,
     )
     db.commit()
     flash("Decisão da diretoria registrada.", "success")
@@ -1182,8 +1252,35 @@ def admin_users():
         JOIN users u ON u.id = ds.doctor_user_id
         ORDER BY ds.id DESC
         """
+).fetchall()
+    authorizers = [u for u in users if u["role"] == "autorizador"]
+    anesthesists = [u for u in users if u["role"] == "anestesista"]
+    authorizer_signatures = db.execute(
+        """
+        SELECT s.*, u.full_name AS user_name
+        FROM authorizer_signatures s
+        JOIN users u ON u.id = s.authorizer_user_id
+        ORDER BY s.id DESC
+        """
     ).fetchall()
-    return render_template("admin_users.html", users=users, doctors=doctors, signatures=signatures)
+    anesthesist_signatures = db.execute(
+        """
+        SELECT s.*, u.full_name AS user_name
+        FROM anesthesist_signatures s
+        JOIN users u ON u.id = s.anesthesist_user_id
+        ORDER BY s.id DESC
+        """
+    ).fetchall()
+    return render_template(
+        "admin_users.html",
+        users=users,
+        doctors=doctors,
+        signatures=signatures,
+        authorizers=authorizers,
+        authorizer_signatures=authorizer_signatures,
+        anesthesists=anesthesists,
+        anesthesist_signatures=anesthesist_signatures,
+    )
 
 
 @app.route("/admin/signatures", methods=["POST"])
@@ -1207,7 +1304,7 @@ def admin_upload_signature():
         return redirect(url_for("admin_users"))
 
     original = signature.filename
-    stored = f"sig_{datetime.utcnow().timestamp()}_{secure_filename(original)}"
+    stored = f"sig_{datetime.now(ZoneInfo('America/Sao_Paulo')).timestamp()}_{secure_filename(original)}"
     signature.save(UPLOAD_DIR / stored)
 
     db.execute(
@@ -1222,8 +1319,79 @@ def admin_upload_signature():
         """,
         (int(doctor_user_id), current_user()["id"], original, stored, iso_now()),
     )
+    log_audit("update", "doctor_signature", doctor_user_id, old_data=None, new_data={"stored_name": stored})
     db.commit()
     flash("Assinatura médica salva com sucesso.", "success")
+    return redirect(url_for("admin_users"))
+
+@app.route("/admin/signatures/authorizer", methods=["POST"])
+@role_required("adm")
+def admin_upload_authorizer_signature():
+    user_id = (request.form.get("authorizer_user_id") or "").strip()
+    signature = request.files.get("authorizer_signature_file")
+    if not user_id.isdigit() or not signature or not signature.filename:
+        flash("Selecione autorizador e arquivo de assinatura.", "danger")
+        return redirect(url_for("admin_users"))
+
+    db = get_db()
+    profile = db.execute("SELECT id, role FROM users WHERE id=?", (int(user_id),)).fetchone()
+    if not profile or profile["role"] != "autorizador":
+        flash("A assinatura deve ser vinculada a um usuário autorizador.", "danger")
+        return redirect(url_for("admin_users"))
+
+    original = signature.filename
+    stored = f"authsig_{datetime.now(ZoneInfo('America/Sao_Paulo')).timestamp()}_{secure_filename(original)}"
+    signature.save(UPLOAD_DIR / stored)
+    db.execute(
+        """
+        INSERT INTO authorizer_signatures (authorizer_user_id, original_name, stored_name, created_at)
+        VALUES (?,?,?,?)
+        ON CONFLICT(authorizer_user_id) DO UPDATE SET
+            original_name=excluded.original_name,
+            stored_name=excluded.stored_name,
+            created_at=excluded.created_at
+        """,
+        (int(user_id), original, stored, iso_now()),
+    )
+    log_audit("update", "authorizer_signature", user_id, old_data=None, new_data={"stored_name": stored})
+    db.commit()
+    flash("Assinatura do autorizador salva.", "success")
+    return redirect(url_for("admin_users"))
+
+
+@app.route("/admin/signatures/anesthesist", methods=["POST"])
+@role_required("adm")
+def admin_upload_anesthesist_signature():
+    user_id = (request.form.get("anesthesist_user_id") or "").strip()
+    signature = request.files.get("anesthesist_signature_file")
+    if not user_id.isdigit() or not signature or not signature.filename:
+        flash("Selecione anestesista e arquivo de assinatura.", "danger")
+        return redirect(url_for("admin_users"))
+
+    db = get_db()
+    profile = db.execute("SELECT id, role FROM users WHERE id=?", (int(user_id),)).fetchone()
+    if not profile or profile["role"] != "anestesista":
+        flash("A assinatura deve ser vinculada a um usuário anestesista.", "danger")
+        return redirect(url_for("admin_users"))
+
+    original = signature.filename
+    stored = f"anestsig_{datetime.now(ZoneInfo('America/Sao_Paulo')).timestamp()}_{secure_filename(original)}"
+    signature.save(UPLOAD_DIR / stored)
+    db.execute(
+        """
+        INSERT INTO anesthesist_signatures (anesthesist_user_id, uploaded_by, original_name, stored_name, created_at)
+        VALUES (?,?,?,?,?)
+        ON CONFLICT(anesthesist_user_id) DO UPDATE SET
+            uploaded_by=excluded.uploaded_by,
+            original_name=excluded.original_name,
+            stored_name=excluded.stored_name,
+            created_at=excluded.created_at
+        """,
+        (int(user_id), current_user()["id"], original, stored, iso_now()),
+    )
+    log_audit("update", "anesthesist_signature", user_id, old_data=None, new_data={"stored_name": stored})
+    db.commit()
+    flash("Assinatura do anestesista salva.", "success")
     return redirect(url_for("admin_users"))
 
 
@@ -1341,6 +1509,16 @@ def patient_detail(patient_id):
         "SELECT * FROM anesthetic_forms WHERE patient_id=? ORDER BY id DESC",
         (patient_id,),
     ).fetchall()
+    audit_logs = db.execute(
+        """
+        SELECT l.*, u.full_name AS changed_by_name
+        FROM audit_logs l
+        LEFT JOIN users u ON u.id = l.changed_by
+        WHERE l.patient_id=?
+        ORDER BY l.id DESC
+        """,
+        (patient_id,),
+    ).fetchall()
 
     parsed_forms = []
     can_view_status = current_user()["role"] not in ["medico", "anestesista", "autorizador"]
@@ -1360,6 +1538,13 @@ def patient_detail(patient_id):
                 row[obj_field] = {"observacoes": raw or ""}
         parsed_forms.append(row)
 
+    parsed_audit_logs = []
+    for log in audit_logs:
+        item = dict(log)
+        item["old_data"] = json.loads(item["old_data"]) if item.get("old_data") else {}
+        item["new_data"] = json.loads(item["new_data"]) if item.get("new_data") else {}
+        parsed_audit_logs.append(item)
+
     return render_template(
         "patient_detail.html",
         patient=patient,
@@ -1371,13 +1556,15 @@ def patient_detail(patient_id):
         financial_total=financial_total,
         queue_record=queue_record,
         queue_logs=queue_logs,
+        audit_logs=parsed_audit_logs,
         secretaria_authorizations=secretaria_authorizations,
         diretoria_decisions=diretoria_decisions,
         anesthetic_forms=parsed_forms,
+        patient_age=calc_age(patient["data_nascimento"]),
         can_view_status=can_view_status,
         can_manage_schedule=current_user()["role"] in ["agendamento", "adm"],
         can_view_schedule=current_user()["role"] in ["agendamento", "secretaria", "adm", "diretoria"],
-        can_view_financial=current_user()["role"] in ["agendamento", "secretaria", "adm"],
+        can_view_financial=current_user()["role"] in ["agendamento", "secretaria", "adm", "diretoria"],
         can_edit_apa=current_user()["role"] in ["anestesista", "adm"],
         can_view_attachments=current_user()["role"] in ["adm", "secretaria", "agendamento", "diretoria"],
     )
@@ -1485,7 +1672,7 @@ def create_aih():
                 fields.get("doc_prof"),
                 fields.get("numero_doc_prof"),
                 fields.get("nome_prof"),
-                date.today().isoformat(),
+                iso_now(),
                 fields.get("tipo_acidente"),
                 fields.get("cnpj_seguradora"),
                 fields.get("cnpj_empresa"),
@@ -1512,12 +1699,21 @@ def create_aih():
         for file in request.files.getlist("files"):
             if file and file.filename:
                 original = file.filename
-                stored = f"{datetime.utcnow().timestamp()}_{secure_filename(original)}"
+                stored = f"{datetime.now(ZoneInfo('America/Sao_Paulo')).timestamp()}_{secure_filename(original)}"
                 file.save(UPLOAD_DIR / stored)
                 db.execute(
                     "INSERT INTO attachments (patient_id, aih_id, uploaded_by, original_name, stored_name, uploaded_at) VALUES (?,?,?,?,?,?)",
                     (patient_id, aih_id, current_user()["id"], original, stored, iso_now()),
                 )
+
+        log_audit(
+            "create",
+            "aih_request",
+            aih_id,
+            old_data=None,
+            new_data={"patient_id": patient_id, "especialidade": fields.get("especialidade"), "apa": fields.get("apa")},
+            patient_id=patient_id,
+        )
 
         db.commit()
         flash("AIH criada e vinculada ao paciente.", "success")
@@ -1546,18 +1742,18 @@ def secretaria_approve(aih_id):
     attachment_stored = None
     if file and file.filename:
         attachment_original = file.filename
-        attachment_stored = f"{datetime.utcnow().timestamp()}_{secure_filename(attachment_original)}"
+        attachment_stored = f"{datetime.now(ZoneInfo('America/Sao_Paulo')).timestamp()}_{secure_filename(attachment_original)}"
         file.save(UPLOAD_DIR / attachment_stored)
 
     db = get_db()
-    row = db.execute("SELECT patient_id FROM aih_requests WHERE id=?", (aih_id,)).fetchone()
-    if not row:
+    current = db.execute("SELECT patient_id, secretaria_status, secretaria_comment, numero_autorizacao FROM aih_requests WHERE id=?", (aih_id,)).fetchone()
+    if not current:
         flash("AIH não encontrada.", "danger")
         return redirect(request.referrer or url_for("dashboard"))
 
     db.execute(
-        "UPDATE aih_requests SET secretaria_status=?, secretaria_comment=?, numero_autorizacao=?, data_autorizacao=? WHERE id=?",
-        (status, comment, numero_aih or None, data_emissao, aih_id),
+        "UPDATE aih_requests SET secretaria_status=?, secretaria_comment=?, numero_autorizacao=? WHERE id=?",
+        (status, comment, numero_aih or None, aih_id),
     )
     db.execute(
         """
@@ -1568,7 +1764,7 @@ def secretaria_approve(aih_id):
         """,
         (
             aih_id,
-            row["patient_id"],
+            current["patient_id"],
             status,
             comment,
             numero_aih or None,
@@ -1578,6 +1774,18 @@ def secretaria_approve(aih_id):
             current_user()["id"],
             iso_now(),
         ),
+    )
+    log_audit(
+        "update",
+        "secretaria_authorization",
+        aih_id,
+        old_data={
+            "secretaria_status": current["secretaria_status"],
+            "secretaria_comment": current["secretaria_comment"],
+            "numero_autorizacao": current["numero_autorizacao"],
+        },
+        new_data={"secretaria_status": status, "secretaria_comment": comment, "numero_autorizacao": numero_aih or None},
+        patient_id=current["patient_id"],
     )
     maybe_finalize_aih_pdf(aih_id, db)
     db.commit()
@@ -1631,70 +1839,37 @@ def print_aih(aih_id):
 @role_required("anestesista")
 def create_anesthetic_form(patient_id):
     db = get_db()
+    patient = db.execute("SELECT data_nascimento, sexo FROM patients WHERE id=?", (patient_id,)).fetchone()
+    if not patient:
+        flash("Paciente não encontrado.", "danger")
+        return redirect(url_for("dashboard"))
+
+    signature = db.execute(
+        "SELECT stored_name FROM anesthesist_signatures WHERE anesthesist_user_id=?",
+        (current_user()["id"],),
+    ).fetchone()
+    signature_name = signature["stored_name"] if signature else None
+
+    apa_file = request.files.get("apa_attachment")
+    attachment_original = None
+    attachment_stored = None
+    if apa_file and apa_file.filename:
+        attachment_original = apa_file.filename
+        attachment_stored = f"apa_{datetime.now(ZoneInfo('America/Sao_Paulo')).timestamp()}_{secure_filename(attachment_original)}"
+        apa_file.save(UPLOAD_DIR / attachment_stored)
     medicacoes = request.form.getlist("medicacoes")
     planejamento = request.form.getlist("planejamento_anestesico")
-
-    required_apa_fields = [
-        "profissional_nome",
-        "crm",
-        "idade",
-        "sexo",
-        "peso",
-        "altura",
-        "imc",
-        "pa",
-        "fc",
-        "spo2",
-        "temp",
-        "fr",
-        "dor",
-        "cirurgia_procedimento",
-        "diagnostico_principal",
-        "medicacao_em_uso",
-        "historico_nausea",
-        "alergias",
-        "historico_familiar",
-        "historico_familiar_tipo",
-        "jejum_liquido_horas",
-        "jejum_leite_materno_horas",
-        "jejum_leite_formula_horas",
-        "jejum_refeicao_leve_horas",
-        "jejum_refeicao_solida_horas",
-        "transplante_renal",
-        "cirurgias_previas",
-        "exames_laboratoriais",
-        "avaliacao_especialidade",
-        "exame_fisico",
-        "avaliacao_asa",
-        "liberado_cirurgia",
-        "assinatura_data_hora",
-        "conduta",
-        "recomendacoes",
-    ]
-    missing = [field for field in required_apa_fields if not (request.form.get(field) or "").strip()]
-    if not medicacoes:
-        missing.append("medicacoes")
-    if not planejamento:
-        missing.append("planejamento_anestesico")
 
     revisao_sistemas = {}
     for grupo in REVISAO_SISTEMAS_OPCOES:
         revisao_sistemas[grupo] = request.form.getlist(f"rev_{grupo}")
         revisao_sistemas[f"{grupo}_detalhe"] = request.form.get(f"rev_{grupo}_detalhe", "")
-        if not revisao_sistemas[grupo]:
-            missing.append(f"rev_{grupo}")
     revisao_sistemas["observacoes"] = request.form.get("avaliacao_clinica_observacoes", "")
 
     via_aerea = {}
     for campo in VIA_AEREA_OPCOES:
         via_aerea[campo] = request.form.get(campo, "")
-        if not (via_aerea[campo] or "").strip():
-            missing.append(campo)
     via_aerea["observacoes"] = request.form.get("avaliacao_via_aerea_observacoes", "")
-
-    if missing:
-        flash("Todos os campos da APA são obrigatórios. Complete os campos pendentes.", "danger")
-        return redirect(url_for("patient_detail", patient_id=patient_id))
 
     db.execute(
         """
@@ -1705,8 +1880,9 @@ def create_anesthetic_form(patient_id):
             jejum_leite_materno_horas, jejum_leite_formula_horas, jejum_refeicao_leve_horas, jejum_refeicao_solida_horas,
             cirurgias_previas, transplante_renal, exames_laboratoriais, avaliacao_clinica, avaliacao_via_aerea,
             avaliacao_especialidade, exame_fisico, avaliacao_asa, conduta, liberado_cirurgia,
-            planejamento_anestesico, recomendacoes, assinatura_data_hora, created_at
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            planejamento_anestesico, recomendacoes, assinatura_data_hora, attachment_original_name, attachment_stored_name,
+            assinatura_stored_name, created_at
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         """,
         (
             patient_id,
@@ -1714,8 +1890,8 @@ def create_anesthetic_form(patient_id):
             date.today().isoformat(),
             request.form.get("profissional_nome"),
             request.form.get("crm"),
-            request.form.get("idade"),
-            request.form.get("sexo"),
+            request.form.get("idade") or str(calc_age(patient["data_nascimento"])),
+            request.form.get("sexo") or patient["sexo"],
             request.form.get("peso"),
             request.form.get("altura"),
             request.form.get("imc"),
@@ -1752,9 +1928,14 @@ def create_anesthetic_form(patient_id):
             json.dumps(planejamento, ensure_ascii=False),
             request.form.get("recomendacoes"),
             request.form.get("assinatura_data_hora") or iso_now(),
+            attachment_original,
+            attachment_stored,
+            signature_name,
             iso_now(),
         ),
     )
+    form_id = db.execute("SELECT last_insert_rowid() id").fetchone()["id"]
+    log_audit("create", "anesthetic_form", form_id, old_data=None, new_data={"created_by": current_user()["id"]}, patient_id=patient_id)
     db.commit()
     flash("Ficha anestésica (APA) registrada.", "success")
     return redirect(url_for("patient_detail", patient_id=patient_id))
@@ -1803,7 +1984,6 @@ def autorizador_pending_aih():
 @app.route("/autorizador/aih/<int:aih_id>/aprovar", methods=["POST"])
 @role_required("autorizador")
 def autorizador_approve_aih(aih_id):
-    signature_file = request.files.get("signature_file")
     db = get_db()
 
     row = db.execute("SELECT a.id, a.patient_id FROM aih_requests a WHERE a.id=?", (aih_id,)).fetchone()
@@ -1816,32 +1996,29 @@ def autorizador_approve_aih(aih_id):
         flash("Esta AIH já foi assinada pelo autorizador.", "info")
         return redirect(url_for("autorizador_pending_aih"))
 
-    if not signature_file or not signature_file.filename:
-        flash("Envie a assinatura para aprovar a AIH.", "danger")
+    signature = db.execute(
+        "SELECT original_name, stored_name FROM authorizer_signatures WHERE authorizer_user_id=?",
+        (current_user()["id"],),
+    ).fetchone()
+    if not signature:
+        flash("Sem assinatura cadastrada para este autorizador. Solicite ao administrador.", "danger")
         return redirect(url_for("autorizador_pending_aih"))
-
-    original = signature_file.filename
-    stored = f"auth_{datetime.now(ZoneInfo('America/Sao_Paulo')).timestamp()}_{secure_filename(original)}"
-    signature_file.save(UPLOAD_DIR / stored)
-
-    db.execute(
-        """
-        INSERT INTO authorizer_signatures (authorizer_user_id, original_name, stored_name, created_at)
-        VALUES (?,?,?,?)
-        ON CONFLICT(authorizer_user_id) DO UPDATE SET
-            original_name=excluded.original_name,
-            stored_name=excluded.stored_name,
-            created_at=excluded.created_at
-        """,
-        (current_user()["id"], original, stored, iso_now()),
-    )
 
     db.execute(
         """
         INSERT INTO aih_authorizations (aih_id, patient_id, authorized_by, signature_stored_name, signature_original_name, authorized_at)
         VALUES (?,?,?,?,?,?)
         """,
-        (aih_id, row["patient_id"], current_user()["id"], stored, original, iso_now()),
+         (aih_id, row["patient_id"], current_user()["id"], signature["stored_name"], signature["original_name"], iso_now()),
+    )
+    db.execute("UPDATE aih_requests SET data_autorizacao=? WHERE id=?", (iso_now(), aih_id))
+    log_audit(
+        "authorize",
+        "aih_request",
+        aih_id,
+        old_data={"data_autorizacao": None},
+        new_data={"data_autorizacao": iso_now(), "authorized_by": current_user()["id"]},
+        patient_id=row["patient_id"],
     )
     maybe_finalize_aih_pdf(aih_id, db)
     db.commit()
@@ -1857,9 +2034,18 @@ def update_schedule(patient_id):
     if status not in STATUS_OPTIONS:
         flash("Status inválido.", "danger")
         return redirect(url_for("patient_detail", patient_id=patient_id))
+    before = db.execute("SELECT status, comentario FROM scheduling_updates WHERE patient_id=? ORDER BY id DESC LIMIT 1", (patient_id,)).fetchone()
     db.execute(
         "INSERT INTO scheduling_updates (patient_id, updated_by, status, comentario, created_at) VALUES (?,?,?,?,?)",
         (patient_id, current_user()["id"], status, request.form.get("comentario", ""), iso_now()),
+    )
+    log_audit(
+        "update",
+        "scheduling_status",
+        patient_id,
+        old_data=dict(before) if before else {},
+        new_data={"status": status, "comentario": request.form.get("comentario", "")},
+        patient_id=patient_id,
     )
     db.commit()
     flash("Status de agendamento atualizado.", "success")
@@ -1935,7 +2121,7 @@ def update_schedule_financial(patient_id):
     financial_id = db.execute("SELECT last_insert_rowid() id").fetchone()["id"]
     for index, file in enumerate(files):
         original_name = file.filename
-        stored_name = f"{datetime.utcnow().timestamp()}_{secure_filename(original_name)}"
+        stored_name = f"{datetime.now(ZoneInfo('America/Sao_Paulo')).timestamp()}_{secure_filename(original_name)}"
         file.save(UPLOAD_DIR / stored_name)
         if index == 0:
             stored = stored_name

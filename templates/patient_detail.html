@@ -308,8 +308,11 @@
       </div>
       {% if can_edit_apa %}
       <div class="collapse show" id="apaFormCollapse">
-      <form method="post" action="{{ url_for('create_anesthetic_form', patient_id=patient.id) }}" id="apa-form">
+      <form method="post" action="{{ url_for('create_anesthetic_form', patient_id=patient.id) }}" id="apa-form" enctype="multipart/form-data">
         <div class="row g-2">
+          <div class="col-md-3"><input class="form-control form-control-sm" value="{{ patient.nome_paciente }}" readonly></div>
+          <div class="col-md-1"><input class="form-control form-control-sm" value="{{ patient_age }}" readonly></div>
+          <div class="col-md-1"><input class="form-control form-control-sm" value="{{ patient.sexo or "-" }}" readonly></div>
           <div class="col-md-3"><input class="form-control form-control-sm" name="profissional_nome" placeholder="Nome profissional"></div>
           <div class="col-md-2"><input class="form-control form-control-sm" name="crm" placeholder="CRM"></div>
           <div class="col-md-1"><input class="form-control form-control-sm" name="idade" placeholder="Idade"></div>
@@ -463,6 +466,7 @@
         </div>
 
         <div class="mt-2"><textarea class="form-control form-control-sm" rows="2" name="recomendacoes" placeholder="Recomendações (reserva de UTI, hemoderivados etc)"></textarea></div>
+        <div class="mt-2"><input class="form-control form-control-sm" type="file" name="apa_attachment" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx"></div>
         <button class="btn btn-sm btn-primary mt-2">Salvar Ficha Anestésica (APA)</button>
       </form>
       </div>
@@ -519,7 +523,7 @@
               {% endif %}
             </div>
           </div></div>
-          <div class="col-md-12"><div class="sheet-block"><div class="sheet-title">Conduta / Recomendações</div>{{ form.conduta or '-' }}<hr class="my-1">{{ form.recomendacoes or '-' }}</div></div>
+          <div class="col-md-12"><div class="sheet-block"><div class="sheet-title">Conduta / Recomendações</div>{{ form.conduta or '-' }}<hr class="my-1">{{ form.recomendacoes or '-' }}{% if form.attachment_stored_name %}<hr class="my-1"><a href="{{ url_for('attachment', filename=form.attachment_stored_name) }}" target="_blank">Anexo APA: {{ form.attachment_original_name }}</a>{% endif %}{% if form.assinatura_stored_name %}<hr class="my-1"><img src="{{ url_for('attachment', filename=form.assinatura_stored_name) }}" style="max-height:80px;max-width:260px"></img>{% endif %}</div></div>
         </div>
       </div>
       {% else %}
@@ -527,6 +531,23 @@
       {% endfor %}
     </div>
   </div>
+
+  
+
+  {% if logged_user.role in ['secretaria', 'diretoria', 'agendamento', 'adm'] %}
+  <div class="col-12">
+    <div class="card card-modern p-3">
+      <h5>Auditoria de alterações</h5>
+      {% for l in audit_logs %}
+      <div class="border rounded p-2 mb-2 small">
+        <strong>{{ l.changed_at }}</strong> - {{ l.changed_by_name or '-' }} - {{ l.action }} {{ l.entity }}<br>
+        <span>Antes: {{ l.old_data }}</span><br>
+        <span>Depois: {{ l.new_data }}</span>
+      </div>
+      {% else %}<p class="text-muted">Sem logs de auditoria.</p>{% endfor %}
+    </div>
+  </div>
+  {% endif %}
 
   {% if can_view_attachments %}<div class="col-12">
     <div class="card card-modern p-3">
@@ -740,24 +761,6 @@ const apaCollapse = document.getElementById('apaFormCollapse');
 if (apaToggleBtn && apaCollapse && window.bootstrap && window.bootstrap.Collapse) {
   const instance = window.bootstrap.Collapse.getOrCreateInstance(apaCollapse, {toggle: false});
   apaToggleBtn.addEventListener('click', () => instance.toggle());
-}
-
-// ===============================
-// VALIDAÇÃO AUTOMÁTICA APA
-// ===============================
-const apaForm = document.getElementById('apa-form');
-if (apaForm) {
-  const optionalNames = new Set([
-    'medicacoes_outros',
-    'avaliacao_clinica_observacoes',
-    'avaliacao_via_aerea_observacoes'
-  ]);
-
-  apaForm.querySelectorAll('input[name], select[name], textarea[name]').forEach((el) => {
-    if (el.type !== 'checkbox' && !optionalNames.has(el.name) && !el.name.endsWith('_detalhe')) {
-      el.required = true;
-    }
-  });
 }
 
 

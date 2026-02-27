@@ -83,6 +83,23 @@
       color: #fff;
     }
 
+/* Garante que modal fique acima de tudo */
+.modal {
+  position: fixed !important;
+  z-index: 3000 !important;
+}
+
+.modal-backdrop {
+  z-index: 2990 !important;
+}
+
+/* Corrige conflito com backdrop-filter */
+body.modal-open .navbar-modern,
+body.modal-open .card-modern {
+  pointer-events: none;
+}
+
+
   </style>
 </head>
 

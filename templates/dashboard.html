@@ -134,7 +134,6 @@
     <div class="col-md-3"><input class="form-control form-control-sm" name="name" placeholder="Nome"></div>
     <div class="col-md-2"><input class="form-control form-control-sm" name="date" type="date"></div>
     <div class="col-md-2"><input class="form-control form-control-sm" name="prontuario" placeholder="Prontuário"></div>
-    <div class="col-md-2"><input class="form-control form-control-sm" name="status" placeholder="Status"></div>
     <div class="col-md-2"><input class="form-control form-control-sm" name="especialidade" placeholder="Especialidade"></div>
     <div class="col-md-1 d-grid">
       <button class="btn btn-modern-outline btn-sm" type="submit">OK</button>
@@ -155,7 +154,7 @@
       </thead>
       <tbody>
         {% for p in patients %}
-        <tr>
+        <tr data-date="{{ (p.created_at or '')[:10] }}">
           <td>{{ p.nome_paciente }}</td>
           <td><span class="specialty-pill">{{ p.especialidade or 'SEM ESPECIALIDADE' }}</span></td>
           <td>{{ p.prontuario or '-' }}</td>
@@ -191,15 +190,13 @@
   const inputs = {
     name: form.querySelector('[name="name"]'),
     prontuario: form.querySelector('[name="prontuario"]'),
-    status: form.querySelector('[name="status"]'),
+    date: form.querySelector('[name="date"]'),
     especialidade: form.querySelector('[name="especialidade"]'),
   };
-  const hasStatus = !!table.querySelector('thead th:nth-child(4)') && table.querySelector('thead th:nth-child(4)').textContent.trim().toLowerCase() === 'status';
-
   function apply() {
     const name = (inputs.name?.value || '').toLowerCase();
     const prontuario = (inputs.prontuario?.value || '').toLowerCase();
-    const status = (inputs.status?.value || '').toLowerCase();
+    const date = (inputs.date?.value || '').toLowerCase();
     const especialidade = (inputs.especialidade?.value || '').toLowerCase();
 
     rows.forEach((row) => {
@@ -207,12 +204,12 @@
       const txtName = (cols[0]?.textContent || '').toLowerCase();
       const txtEsp = (cols[1]?.textContent || '').toLowerCase();
       const txtPront = (cols[2]?.textContent || '').toLowerCase();
-      const txtStatus = hasStatus ? (cols[3]?.textContent || '').toLowerCase() : '';
+      const txtDate = (row.dataset.date || '').toLowerCase();
 
       const ok = (!name || txtName.includes(name))
         && (!prontuario || txtPront.includes(prontuario))
         && (!especialidade || txtEsp.includes(especialidade))
-        && (!status || txtStatus.includes(status));
+        && (!date || txtDate.includes(date));
 
       row.style.display = ok ? '' : 'none';
     });
